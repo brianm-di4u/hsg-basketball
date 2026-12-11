@@ -38,7 +38,8 @@ tall keep Sound overlapping SHOOT (2 px at 800x360; more at 130% text, up to abo
 both hands, Android on and off and 100%/130% text, that in a first game (tip and Skip showing) and in Hot Streak every control is
 fully on screen, at least 40 px, clear of the Android strips when Android is on, no two overlap and neither the scoreboard nor
 the PA line covers one; short-03 checks that 915x412, 412x915 and 844x390 keep the scoreboard strip and Sound under Pause.
-`android-edge.test.mjs` android-01 now expects no overlap at all (it used to excuse the 863x256 one).
+`android-edge.test.mjs`: android-01 now expects no overlap at all (it used to excuse the 863x256 one); android-02 expects
+Sound 66 px from the right (beside Pause) in a short landscape frame, 10 px elsewhere.
 
 ## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
 

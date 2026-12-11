@@ -41,6 +41,16 @@ the PA line covers one; short-03 checks that 915x412, 412x915 and 844x390 keep t
 `android-edge.test.mjs`: android-01 now expects no overlap at all (it used to excuse the 863x256 one); android-02 expects
 Sound 66 px from the right (beside Pause) in a short landscape frame, 10 px elsewhere.
 
+**Court canvas on the first start (same branch, second commit).** The game sized the court when the game screen opened, before the
+scoreboard had content, and only a window resize sized it again. On the first start of a session the stage then shrank under the
+filled-in board while the canvas kept the old height: at 412x915 it was 657 px tall in a 621 px stage (586 in 550 at 390x844; 354 in
+304 at 915x412; 542 in 492 at 1280x800), and its bottom 36–50 px lay over the top of SPRINT and the stick on the touch pad, so taps
+there hit the court. Switching from a game to Hot Streak (a shorter board) left the canvas 20–29 px short the same way. Now
+`updateScoreboard` re-runs the court sizing (`layout()`, which only resizes when the stage changed) whenever the board's content
+changes. Measured on a fresh page at 412x915, 390x844, 915x412 and 1280x800, 2D and 3D: on the first start, a restart, the switch
+to Hot Streak and after a resize, the canvas now equals the stage, which is the size the game already reached after a resize.
+New test short-04 checks this on a fresh page at 412x915, 390x844, 915x412 and 863x256, measured at once, with no resize event.
+
 ## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
 
 **Cause.** Android's gesture navigation reads a touch that starts in the outer ~24 dp of the left or right screen edge

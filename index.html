@@ -8896,7 +8896,9 @@ function updateScoreboard(force) {
     const goal = challengeGoal(m);
     html = `${side(0)}<div class="sb-mid"><span class="sb-q">${q}</span><span class="sb-clock">${fmtClock(m.clock.t)}</span>${m.rules.shotClock ? `<span class="sb-shot${low ? ' low' : ''}" title="Shot clock"><small class="sb-shot-l">SHOT</small>${shotTxt}</span>` : '<span class="sb-shot off">CLASSIC</span>'}${crowd}</div>${side(1)}${goal ? `<div class="sb-goal${goal.bad ? ' bad' : ''}">${UI.esc(goal.text)}</div>` : ''}`;
   }
-  if (html !== sbCache || force) { sbCache = html; sb.innerHTML = html; sb.classList.toggle('so', !!(state.so && SO_SCENES.has(sc))); syncCoachTop(); }
+  // New content can change the board's height, and the stage under it with it (a strip on the classic court): size the court again, or the
+  // canvas keeps the height go() measured with the old or empty board and, on a phone, hangs over the top of the touch pad.
+  if (html !== sbCache || force) { sbCache = html; sb.innerHTML = html; sb.classList.toggle('so', !!(state.so && SO_SCENES.has(sc))); layout(); syncCoachTop(); }
 }
 // The first-run tip sits just under the scoreboard on a wide screen, and the scoreboard is taller with a crowd bar or a challenge goal line (S2-03, S4-14).
 function syncCoachTop() {

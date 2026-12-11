@@ -105,4 +105,35 @@ export const tests = [
       }
     },
   },
+  {
+    // The court was sized when the game screen opened, before the scoreboard had content, so on the first start (and on the switch to the
+    // shorter Hot Streak board) the canvas kept a stale height until the next window resize: at 412x915 it was 657 px tall in a 621 px
+    // stage and its bottom 36 px lay over the top of SPRINT and the stick, eating those taps.
+    name: 'short-04 on the first start, and on the switch to Hot Streak, the court canvas fits its stage and covers no touch control',
+    viewports: ['mobile'],
+    async run(t) {
+      for (const [w, h] of [[412, 915], [390, 844], [915, 412], [863, 256]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.page.reload({ waitUntil: 'load' }); // a fresh page: the scoreboard has never been drawn
+        await t.page.waitForFunction(() => !!window.__game, null, { timeout: 10000 });
+        await t.game('setState', { settings: { graphics: '2d', touch: 'on', tipsSeen: true } });
+        for (const step of ['first start', 'Hot Streak']) {
+          if (step === 'first start') await exhibition(t, { seed: 7 });
+          else await t.game('newGame', { mode: 'shootout', seed: 7 });
+          // measured at once: no resize event or animation frame has had a chance to fix it up
+          const m = await t.page.evaluate((ids) => {
+            const r = (id) => { const q = document.getElementById(id).getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; };
+            const o = { stage: r('stage'), cv: r('cv') };
+            for (const id of ids) { const el = document.getElementById(id); if (!el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden') o[id] = r(id); }
+            return o;
+          }, ['stick', 'b-sprint', 'b-switch', 'b-pass', 'b-shoot']);
+          const tag = `${w}x${h} ${step}`;
+          t.expect(Math.abs(m.cv.h - m.stage.h) < 1 && Math.abs(m.cv.w - m.stage.w) < 1, `${tag}: the canvas (${fmt(m.cv)}) fits the stage (${fmt(m.stage)})`);
+          for (const id of ['stick', 'b-sprint', 'b-switch', 'b-pass', 'b-shoot']) {
+            if (m[id] && m[id].y >= m.stage.y + m.stage.h - 0.5) t.expect(!overlap(m.cv, m[id]), `${tag}: the canvas does not cover #${id} on the pad below it`);
+          }
+        }
+      }
+    },
+  },
 ];

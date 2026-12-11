@@ -75,16 +75,12 @@ export const tests = [
             t.expect(!!b, `${tag} ${hand}: #${id} is showing`);
             if (b) t.expect(b.t >= -0.5 && b.b >= -0.5 && b.l >= 0 && b.r >= 0, `${tag} ${hand}: #${id} is inside the viewport (top ${b.t.toFixed(0)}, bottom ${b.b.toFixed(0)})`);
           }
-          // No overlap the insets caused: compare with the same screen without Android. (In the classic 2D court the scoreboard sits above
-          // the stage, and at 863x256 Sound already touched SHOOT before this fix; that is not the inset's doing.)
-          await bg(t, { android: false });
-          const off = Object.fromEntries((await controls(t)).list.map((b) => [b.id, b]));
-          await bg(t, { android: true });
+          // No two play controls overlap. (At 863x256 Sound sat on SHOOT on the classic court until the short-landscape fix of 2026-12-11;
+          // short-landscape.test.mjs checks those frames in every variant.)
           for (let i = 0; i < PLAY.length; i++) for (let j = i + 1; j < PLAY.length; j++) {
-            const a = by[PLAY[i]], b = by[PLAY[j]], a0 = off[PLAY[i]], b0 = off[PLAY[j]];
+            const a = by[PLAY[i]], b = by[PLAY[j]];
             if (!a || !b) continue;
-            if (a0 && b0 && overlap(a0, b0)) t.log(`${tag} ${hand}: #${PLAY[i]} and #${PLAY[j]} overlap without Android too (not the inset)`);
-            else t.expect(!overlap(a, b), `${tag} ${hand}: the inset makes #${PLAY[i]} and #${PLAY[j]} overlap`);
+            t.expect(!overlap(a, b), `${tag} ${hand}: #${PLAY[i]} and #${PLAY[j]} do not overlap`);
           }
           const tip = await t.page.evaluate(() => { const q = document.getElementById('coach').getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; });
           for (const id of ['b-pause', 'b-mute']) if (by[id]) t.expect(!overlap(tip, by[id]), `${tag} ${hand}: the tip does not cover #${id}`);

@@ -156,6 +156,23 @@ body.lefty .pbtns > .pb:not(.big) { grid-column: 2; }
 html.android { --edge-guard: 32px; }
 html.android .iconbtn { right: max(calc(10px + var(--sa-r)), var(--edge-guard)); }
 html.android #pad { padding-left: max(calc(16px + var(--sa-l)), var(--edge-guard)); padding-right: max(calc(16px + var(--sa-r)), var(--edge-guard)); }
+/* Short landscape frames (the site player's landscape frame on a phone is ~863x256): the classic court's full-width scoreboard strip left the
+   stage ~148 px tall, so Pause and Sound sat on SHOOT (on the stick when left-handed) and SPRINT tucked under the scoreboard; the 3D gym's
+   floating scoreboard covered SPRINT too. Here the scoreboard floats over the court on both courts, narrowed to the gap between the stick
+   and the button cluster (174 px wide, 8 px clear of it), the first-game tip and the PA line keep to the same gap (see below #coach), and
+   Sound sits beside Pause so both clear the cluster. Taller or narrower frames keep their layout. */
+@media (orientation: landscape) and (max-height: 340px) and (min-width: 760px) {
+  :root { --pad-side: calc(16px + max(var(--sa-l), var(--sa-r))); }
+  html.android { --pad-side: max(calc(16px + max(var(--sa-l), var(--sa-r))), var(--edge-guard)); }
+  body #sb, body.gl #sb { position: absolute; top: calc(8px + var(--sa-t)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 2 * (var(--pad-side) + 182px)));
+    grid-template-columns: 1fr auto 1fr; gap: 4px; border: 1px solid #3B3546; border-bottom: 3px solid #D4AF37; border-radius: 10px; padding: 5px 6px; min-height: 0; }
+  .sb-team { padding: 4px 5px; column-gap: 4px; } /* tighter, so the narrower board keeps the team names whole (up to 130% text) */
+  #sb .crest { width: 22px; height: 22px; }
+  .sb-mid { padding: 3px 8px; }
+  #sb.so .sb-steam { font-size: .85rem; } #sb.so .gauge { gap: 3px; } #sb.so .gauge i { width: 9px; height: 9px; } /* as on a narrow phone */
+  #b-mute { top: 10px; right: calc(66px + var(--sa-r)); }
+  html.android #b-mute { right: calc(max(calc(10px + var(--sa-r)), var(--edge-guard)) + 56px); }
+}
 
 /* ---------- screens ---------- */
 #screen { position: fixed; inset: 0; z-index: 10; overflow-y: auto; overflow-x: hidden; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding: calc(24px + var(--sa-t)) calc(16px + var(--sa-r)) calc(40px + var(--sa-b)) calc(16px + var(--sa-l)); }
@@ -427,6 +444,13 @@ html.android #coach { max-width: min(600px, calc(100% - 2 * (var(--edge-guard) +
 @media (max-width: 600px) {
   html.android #coach { left: var(--edge-guard); max-width: calc(100% - 2 * var(--edge-guard) - 54px); }
   html.android #pa { max-width: calc(100% - var(--edge-guard) - 66px); }
+}
+/* Short landscape frames (see #pad): the tip and the PA line sit under the floating scoreboard, in the gap between the stick and the buttons.
+   Skip stays beside the tip (the tip's text wraps instead), so a large text size or a Banner Challenge goal line does not push it off the bottom. */
+@media (orientation: landscape) and (max-height: 340px) and (min-width: 760px) {
+  html #coach, html.android #coach { top: var(--coach-top, 100px); max-width: min(600px, calc(100% - 2 * (var(--pad-side) + 182px))); flex-wrap: nowrap; }
+  #coach-skip { flex: none; }
+  html #pa, html.android #pa { top: var(--coach-top, 100px); max-width: min(560px, calc(100% - 2 * (var(--pad-side) + 182px))); }
 }
 .goal { margin: 0 0 8px; }
 

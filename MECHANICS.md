@@ -121,3 +121,7 @@ and shows a one-line notice in Settings.
 ## 10. `window.__game` hooks
 See `DEV-PLAN.md` §3 for the full spec: `seed`, `getState`, `setState`, `isIdle`, `step`, `pause`,
 `resume`, `scene`, `newGame`, `act`.
+
+`backGuard(opts)` (2026-12 Android fix) returns the Android Back guard `{android, armed, onEntry, live, arms, caught}`.
+`opts.android` (true or false) turns the Android behaviour (the guard and the `html.android` edge insets) on or off,
+and `opts.arm` arms the guard now if a game is live.

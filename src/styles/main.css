@@ -134,6 +134,12 @@ body.lefty .pbtns > .pb:not(.big) { grid-column: 2; }
 #b-mute[aria-pressed="false"] .off { display: inline; }
 #b-mute[aria-pressed="false"] { color: #E9B8A8; }
 .iconbtn svg { width: 22px; height: 22px; }
+/* Android's Back gesture is a swipe in from either side edge (24 dp by default, ~32 dp at high sensitivity; a CSS px is a dp there). A tap
+   that drifts inside that strip, or a stick drag that starts there, is read as Back and leaves the page, so on Android no control starts in it.
+   iOS and desktop keep their layout. (main.js sets html.android from the user agent.) */
+html.android { --edge-guard: 32px; }
+html.android .iconbtn { right: max(calc(10px + var(--sa-r)), var(--edge-guard)); }
+html.android #pad { padding-left: max(calc(16px + var(--sa-l)), var(--edge-guard)); padding-right: max(calc(16px + var(--sa-r)), var(--edge-guard)); }
 
 /* ---------- screens ---------- */
 #screen { position: fixed; inset: 0; z-index: 10; overflow-y: auto; overflow-x: hidden; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding: calc(24px + var(--sa-t)) calc(16px + var(--sa-r)) calc(40px + var(--sa-b)) calc(16px + var(--sa-l)); }
@@ -325,6 +331,8 @@ b.w { color: var(--ok); } b.l { color: var(--accent); }
   .logo .l2 { font-size: 4.2rem; }
   .tbl .opt { display: none; }
 }
+/* Android (see --edge-guard): on a phone the panel's buttons sat 31 px in (16 screen + 1 border + 14 padding); 2 px more padding clears the strip */
+@media (max-width: 600px) { html.android .panel { padding-left: 16px; padding-right: 16px; } }
 @media (prefers-reduced-motion: reduce) { #screen.enter .panel { animation: none; } }
 
 /* title menu on a portrait phone (S4-10): two columns, a smaller logo and the card at the top, so the attract match and the banners show below it */
@@ -398,6 +406,12 @@ body.reduced .coach-dot { animation: none; }
 #coach-skip { pointer-events: auto; min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: var(--radius-md); background: rgba(20, 18, 31, .92); border: 2px solid #8A84A8; color: #E9E2D2; font: 700 1rem var(--font-text); cursor: pointer; }
 #coach-skip:hover { border-color: #D4AF37; }
 @media (max-width: 600px) { #coach { max-width: calc(100% - 76px); left: 10px; transform: none; justify-content: flex-start; } }
+/* Android (see --edge-guard): the tip and Skip move in from the left edge and stay clear of the pause button, which moved in from the right. */
+html.android #coach { max-width: min(600px, calc(100% - 2 * (var(--edge-guard) + 54px))); }
+@media (max-width: 600px) {
+  html.android #coach { left: var(--edge-guard); max-width: calc(100% - 2 * var(--edge-guard) - 54px); }
+  html.android #pa { max-width: calc(100% - var(--edge-guard) - 66px); }
+}
 .goal { margin: 0 0 8px; }
 
 /* Banner Challenge goal line under the scoreboard (S2-03) */

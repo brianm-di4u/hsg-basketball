@@ -1,5 +1,62 @@
 # REPORT: Spa City Hoops (`games/basketball`)
 
+## Fix: short-landscape layout (2026-12-11, branch `fix/short-landscape-layout`)
+
+**Problem.** In the site player's landscape frame on a phone (about 863x256 CSS px; 844x300 is similar) the touch controls
+collided. On the classic 2D court the scoreboard is a full-width strip (108 px at 100% text) above the stage, which left the stage
+148 px tall: Pause and Sound sat on SHOOT (on the stick when left-handed), the strip
+covered SPRINT's top and the stick's top, and at 844x300 Pause and Sound still sat on SHOOT. On the 3D gym the scoreboard
+already floats over the court, but at 560 px wide it covered SPRINT at 863x256. With the Android insets the first-game tip's Skip
+button also touched SPRINT at 844x300. A probe of 96 in-play states (2D/3D, both hands, Android on/off, text 100%/130%, exhibition,
+Hot Streak and a Banner Challenge, at 863x256 and 844x300) found a collision in 70 of them before the fix.
+
+**Change (`src/styles/main.css` only; one media query, `(orientation: landscape) and (max-height: 385px) and (min-width: 760px)`, first 340px, see below).**
+- The scoreboard floats over the court on both courts, as the 3D gym's already did, and is narrowed to the gap between the
+  stick and the 174 px button cluster: `width: min(560px, 100% - 2 * (pad side + 182px))` (467 px at 863 wide, 435 with the
+  Android insets). Its team boxes and the Hot Streak gauge are tightened (padding, gaps, 22 px crests, the narrow-phone gauge
+  size) so every team abbreviation and STEAM stay whole up to 130% text.
+- Sound sits beside Pause (top 10, 56 px to its left) instead of under it, so both clear the cluster, which keeps its size and place.
+- The first-game tip and the PA line sit under the scoreboard (`--coach-top`, as on the 3D gym) within the same gap, and Skip
+  stays beside the tip (the tip's text wraps) so a 130% text size or a Banner Challenge goal line does not push it off the bottom.
+- The stick and the buttons keep their sizes (stick 136, SHOOT 92, PASS 72, SPRINT/SWITCH 72x44, Pause/Sound 46).
+
+**Measured, 2D court, right-handed, 100% text, 863x256 (x,y w x h), before → after:** scoreboard 0,0 863x108 → 198,8 467x107;
+Pause 807,118 → 807,10; Sound 807,174 (on SHOOT 755,114 92x92) → 751,10; SPRINT 673,72 (under the strip) and the stick 16,92
+unchanged and now uncovered; tip 212,118 → 212,123. 3D gym: scoreboard 152,8 560x107 (over SPRINT) → 198,8 467x107. After the fix all
+96 states pass (every control fully on screen, none overlapping, no scoreboard or PA line over a control; the lowest tip bottom
+is 253 of 256 px at 130% text in a Banner Challenge). Menus (title, team picker, Hot Streak setup, Settings, Help, pause card,
+final) measure the same before and after: they scroll inside the screen panel as before at these heights.
+**Other sizes are unchanged:** the boxes of the scoreboard, stage, canvas, Pause, Sound, stick, all four buttons, the tip, Skip,
+the pad and the PA line at 412x915, 915x412, 844x390, 1280x800 and 1440x900 (2D and 3D, both hands, Android on/off, exhibition
+and Hot Streak: 80 states, 1440 values) are identical on `origin/main` and this branch (measured after a resize, which is where
+`origin/main` sized the court correctly; see the canvas fix below).
+
+**Phones on their side up to 385 px tall (same branch, third commit).** On the classic court, frames 341–361 px tall also had
+Sound on SHOOT (2 px at 800x360 and 780x360), and up to about 385 px at 130% text or with a Banner Challenge goal line; at 760x341
+and in challenges Skip also touched SPRINT. The media query's `max-height` is now 385px, so those frames get the same layout. A
+probe of 192 states at 800x360, 780x360, 844x385 and 760x341 (2D/3D, both hands, Android on/off, 100%/130% text, exhibition,
+Hot Streak, Banner Challenge) found a collision in 104 before and none after. 844x390 and 915x412 stay out of the query.
+
+**Not covered:** short frames under 760 px wide (for example 667x256 or 740x360) keep the old layout; the gap between the stick
+and the cluster there is too narrow for the three-part scoreboard without a different design.
+
+**Tests.** New `tests/short-landscape.test.mjs`: short-01 (classic court) and short-02 (3D gym) check, at 863x256, 844x300 and 800x360,
+both hands, Android on and off and 100%/130% text, that in a first game (tip and Skip showing) and in Hot Streak every control is
+fully on screen, at least 40 px, clear of the Android strips when Android is on, no two overlap and neither the scoreboard nor
+the PA line covers one; short-03 checks that 915x412, 412x915 and 844x390 keep the scoreboard strip and Sound under Pause.
+`android-edge.test.mjs`: android-01 now expects no overlap at all (it used to excuse the 863x256 one); android-02 expects
+Sound 66 px from the right (beside Pause) in a short landscape frame, 10 px elsewhere.
+
+**Court canvas on the first start (same branch, second commit).** The game sized the court when the game screen opened, before the
+scoreboard had content, and only a window resize sized it again. On the first start of a session the stage then shrank under the
+filled-in board while the canvas kept the old height: at 412x915 it was 657 px tall in a 621 px stage (586 in 550 at 390x844; 354 in
+304 at 915x412; 542 in 492 at 1280x800), and its bottom 36–50 px lay over the top of SPRINT and the stick on the touch pad, so taps
+there hit the court. Switching from a game to Hot Streak (a shorter board) left the canvas 20–29 px short the same way. Now
+`updateScoreboard` re-runs the court sizing (`layout()`, which only resizes when the stage changed) whenever the board's content
+changes. Measured on a fresh page at 412x915, 390x844, 915x412 and 1280x800, 2D and 3D: on the first start, a restart, the switch
+to Hot Streak and after a resize, the canvas now equals the stage, which is the size the game already reached after a resize.
+New test short-04 checks this on a fresh page at 412x915, 390x844, 915x412 and 863x256, measured at once, with no resize event.
+
 ## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
 
 **Cause.** Android's gesture navigation reads a touch that starts in the outer ~24 dp of the left or right screen edge
@@ -36,7 +93,8 @@ iPhone Chrome has no side-edge Back gesture, so only Android was affected.
 - **Seen, not changed (not caused by the edge strips):** at 863x256 on the classic 2D court, where the scoreboard sits
   above the stage instead of over it, the stage is only ~148 px tall: Pause and Sound sit on top of SHOOT (on the stick
   when left-handed) and SPRINT's top tucks under the scoreboard. It was the same before this fix and on every platform;
-  the 3D gym, which phones normally get, overlays the scoreboard and leaves room.
+  the 3D gym, which phones normally get, overlays the scoreboard and leaves room. *Fixed on 2026-12-11: see "Fix: short-landscape
+  layout" above (the 3D gym's scoreboard also covered SPRINT there).*
 
 **Tests.** New `tests/android-edge.test.mjs` (android-01..04): with the Android class on, every control clears both side
 strips at the three sizes on the title, team picker, Hot Streak setup, Settings, pause card, in play (both hands, tip
@@ -195,8 +253,9 @@ demand). Only matches, Hot Streak, the title demo and the champion confetti run 
 - **Simplifications** (all presented as game rules): no backcourt, 3-second or travel calls; no set
   plays; subs are automatic; possession arrow only at quarter starts; free-throw lane spots can overlap
   slightly when a team has several players behind the arc.
-- **Landscape phones:** a CSS overlay layout exists for short landscape screens, but no viewport in the
-  test matrix covers it.
+- **Landscape phones:** a CSS overlay layout exists for short landscape screens. `tests/short-landscape.test.mjs`
+  covers the site player's frames (863x256, 844x300) and 800x360; frames under 760 px wide and 385 px tall are not covered (see the
+  2026-12-11 short-landscape section).
 - **Facts not used:** the rivalry history (football-specific; the 2018/2023 conflict in the research has since been resolved as 2018),
   the "Summit Arena" former name (unconfirmed), gym names (all unconfirmed) and exact AAA dates (months only).
 

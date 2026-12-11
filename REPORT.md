@@ -1,5 +1,51 @@
 # REPORT: Spa City Hoops (`games/basketball`)
 
+## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
+
+**Cause.** Android's gesture navigation reads a touch that starts in the outer ~24 dp of the left or right screen edge
+and moves inward as Back (a CSS px is a dp in Android Chrome). Back leaves the page, and when the game is the tab's first
+page it closes the tab, which looks like the browser exiting. A scan of the game in Chromium emulating Android at 412x915,
+915x412 and 863x256 (the site player's landscape frame) found controls inside that strip during play:
+- Pause and Sound sat 10 px from the right edge at all three sizes;
+- in portrait the first-game tip's Skip button sat 10 px from the left edge and SHOOT/JUMP 16 px from the right;
+- the movement stick started 16 px from the left edge, so a thumb drag that began on its outer rim and moved right was a
+  Back gesture (left-handed play mirrors this onto the right edge);
+- menu buttons inside a panel on a phone sat 31 px in (16 screen padding, 1 border, 14 panel padding).
+iPhone Chrome has no side-edge Back gesture, so only Android was affected.
+
+**Fixes (`src/`, all Android-only; iOS and desktop pixels do not move).**
+- **Android flag.** `IS_ANDROID` from the user agent sets `html.android` at boot. `main.css` defines
+  `--edge-guard: 32px` under it.
+- **Edge insets.** Pause and Sound: `right: max(10px + inset, 32px)`. The touch pad's side padding is
+  `max(16px + inset, 32px)`, so the stick and the button cluster (both hands) start 32 px in. The first-game tip moves
+  to 32 px from the left on a phone and narrows so it still clears the moved Pause button; the PA line narrows to match.
+  Panels on a phone get 16 px side padding in place of 14, so menu buttons sit 33 px in. Safe-area insets still add on top.
+- **Back guard, only while a match or a Hot Streak run is live** (play, the pause card, the quarter break, and Help or
+  Settings opened from the pause card). The first press in a live game (`pointerup`, `click` or `keydown`) pushes one
+  history entry. A Back lands on it: Help or Settings over the pause card closes; otherwise a held shot or stick is let
+  go without shooting, the game pauses on its normal pause card, and a toast says "Go back again to leave the court."
+  The entry is not put back, so the next Back leaves as usual, and the next press re-arms. The title and other menus, the
+  final horn, the final screen and the end of a Hot Streak run are never guarded, and reaching them steps off an armed
+  entry so it leaves no dead history. Inside the site player the entry belongs to the game frame, which shares the tab's
+  history. No dialog in this game closes from a backdrop press, so the "a dialog closed just now" check from the
+  reference fix is not needed here.
+- **Measured with an Android user agent, before → after:** Pause and Sound 10 → 32 px from the right; the stick 16 → 32 px
+  and SHOOT/JUMP 16 → 32 px from their edges (mirrored when left-handed); the tip and Skip 10 → 32 px from the left in
+  portrait; panel buttons on a phone 31 → 33 px. Wider screens' menus were already 39 px or more in and do not move.
+- **Canvas context loss** was not listed for this game and is out of scope for this fix.
+- **Seen, not changed (not caused by the edge strips):** at 863x256 on the classic 2D court, where the scoreboard sits
+  above the stage instead of over it, the stage is only ~148 px tall: Pause and Sound sit on top of SHOOT (on the stick
+  when left-handed) and SPRINT's top tucks under the scoreboard. It was the same before this fix and on every platform;
+  the 3D gym, which phones normally get, overlays the scoreboard and leaves room.
+
+**Tests.** New `tests/android-edge.test.mjs` (android-01..04): with the Android class on, every control clears both side
+strips at the three sizes on the title, team picker, Hot Streak setup, Settings, pause card, in play (both hands, tip
+showing) and on the final screen, with no sideways overflow, every play control on screen and none overlapping; without
+Android, Pause/Sound and the stick keep their old places; the Back guard (closes Settings over the pause card without a
+toast, then in play pauses with the toast and a stopped clock, then the next Back leaves the page); and the guard stays
+off on the title screen and steps aside after quitting, at the final horn and when a Hot Streak run ends. New hook:
+`backGuard()` (MECHANICS §10).
+
 ## Visual overhaul (2026-10)
 
 The game now plays in a **3D gym** (three.js r160.1).

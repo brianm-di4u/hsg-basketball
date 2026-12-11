@@ -193,6 +193,8 @@ function lookOf() {
   return { ball: open('ball', b) ? b : BALLS[0], floor: open('floor', f) ? f : FLOORS[0] };
 }
 const NO_GL = /[?&]gl=0\b/.test(location.search);
+// Android browsers turn a swipe in from either side edge into Back (see --edge-guard in main.css and the Back guard below).
+const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
 
 // The 3D view loads after the first paint: menus work at once on the classic court, then the gym fades in.
 function start3d() {
@@ -685,6 +687,7 @@ function render() {
   if (sc === 'champion' && !state.confettiShown) { state.confettiShown = true; play('trophy'); duck(6, 1200); confetti(['#D4A017', '#F4F1EA', team(state.season.school).colors.primary, team(state.season.school).colors.secondary]); }
   if (sc !== 'champion') state.confettiShown = false;
   updateScoreboard(true);
+  if (BG.armed && !backGuardLive()) disarmBackGuard(); // back on a menu, or the game is over: Back leaves at once again
   wantLoop();
 }
 
@@ -770,6 +773,7 @@ function stepOnce() {
     soEvents(state.so);
     streakTension(state.so);
     crowdBed(CROWD_REST + 0.1 * ((state.so.mult || 1) - 1));
+    if (state.so.phase === 'end' && BG.armed) disarmBackGuard(); // time is up: nothing left to lose
     if (state.so.phase === 'end' && state.so.phaseT > 0.8) endShootout();
     return;
   }
@@ -794,6 +798,7 @@ function stepOnce() {
   crowdBed(CROWD_REST + CROWD_HOME * (m.crowdTeam >= 0 ? m.crowd : 0.3) + CROWD_CLOSE * matchTension(m));
   if (m.phase === 'qend' && m.breakReady && !m.autoBreak) { state.paused = true; play('chime'); duck(4, 800); go('break', false); } // the PA's chime opens the break, over the fact card
   else if (m.phase === 'final' && m.phaseT > 1.4 && !state.finalShown) onFinal();
+  if (m.phase === 'final' && BG.armed) disarmBackGuard(); // the final horn: nothing left to lose
 }
 
 function onFinal() {
@@ -1408,6 +1413,55 @@ function interrupt() {
   else if (sc === 'shootout' && state.so) { cancelShootoutShot(state.so); pauseGame(); }
 }
 
+// --- Android Back guard ---
+// Android's Back (an edge swipe or the Back key) leaves the page, and on a tab's first page it closes the tab, so a stray swipe off the
+// stick or the Shoot button would end a game in progress. While a game is live the page keeps one extra history entry: the first Back
+// lands on it, closes a screen opened from the pause card or pauses the game, and says how to leave; the next Back leaves as usual.
+// The entry is pushed from a press (Chrome skips entries pushed without one) and is never put back on its own, so the guard costs at
+// most one extra Back. Inside the site player the entry belongs to the game frame, which shares the tab's history.
+const BG = { android: IS_ANDROID, armed: false, skip: 0, arms: 0, caught: 0 };
+const GUARD_SCENES = new Set(['game', 'shootout', 'pause', 'soPause', 'break']);
+const onGuardEntry = () => { try { return !!(history.state && history.state.hsgGuard); } catch (e) { return false; } };
+function backGuardLive() {
+  if (!BG.android) return false;
+  let sc = state.scene;
+  if ((sc === 'help' || sc === 'settings') && GUARD_SCENES.has(state.stack[state.stack.length - 1])) sc = state.stack[state.stack.length - 1]; // opened from the pause card
+  if (!GUARD_SCENES.has(sc)) return false;
+  if (SO_SCENES.has(sc)) return !!state.so && state.so.phase !== 'end';
+  return !!state.match && state.match.phase !== 'final' && !state.finalShown;
+}
+function armBackGuard() {
+  if (BG.armed || !backGuardLive()) return;
+  try { history.pushState({ hsgGuard: 1 }, ''); BG.armed = true; BG.arms++; } catch (e) { /* history locked (sandboxed frame) */ }
+}
+function disarmBackGuard() {
+  if (!BG.armed) return;
+  BG.armed = false;
+  // Step off the entry so the next Back leaves at once instead of landing on a guard that no longer guards anything.
+  if (onGuardEntry()) { BG.skip++; try { history.back(); } catch (e) { BG.skip--; } }
+}
+function onBackCaught() {
+  BG.caught++;
+  cancelHeld(); // a held stick or Shoot is let go without shooting
+  const sc = state.scene;
+  if ((sc === 'help' || sc === 'settings') && backGuardLive()) { back(); return; } // Back closes the screen opened from the pause card
+  if (!backGuardLive()) return;
+  if (sc === 'game' && state.match) { cancelShot(state.match); pauseGame(); }
+  else if (sc === 'shootout' && state.so) { cancelShootoutShot(state.so); pauseGame(); }
+  toast('Paused', 'Go back again to leave the court.', '', true);
+}
+function initBackGuard() {
+  // after the press's own handler (setTimeout), so the button that starts a game arms the game it opens
+  for (const ev of ['pointerup', 'click', 'keydown']) document.addEventListener(ev, () => { if (BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true });
+  window.addEventListener('popstate', () => {
+    const was = BG.armed;
+    BG.armed = onGuardEntry();
+    if (BG.skip) { BG.skip--; return; }
+    if (was && !BG.armed) onBackCaught();
+  });
+  window.addEventListener('pageshow', () => { BG.armed = onGuardEntry(); BG.skip = 0; });
+}
+
 // Game pad (S2-15). A pad is read once a frame, only while one is connected; input.js turns it into the same intents as the keys.
 // Here: Start pauses and resumes, and in the menus the D-pad or stick moves the focus, A presses the focused button and B goes back.
 let padRaf = 0;
@@ -1466,6 +1520,7 @@ function onKey(e) {
 
 // ---------------------------------------------------------------- boot
 function boot() {
+  document.documentElement.classList.toggle('android', IS_ANDROID); // keeps the buttons and the stick out of the Back-gesture edge strips (main.css --edge-guard)
   restore();
   applySettings();
   initRender($('#cv'));
@@ -1482,6 +1537,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(); });
   window.addEventListener('blur', interrupt);
   window.addEventListener('pagehide', interrupt);
+  initBackGuard();
   for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, wakeTitle, { passive: true });
   window.addEventListener('gamepadconnected', startPad);
   startPad();
@@ -1576,6 +1632,13 @@ const HOOKS = {
     return performance.now() > state.busy && !state.busy3d && !anim;
   },
   step(n = 1) { return stepN(n); },
+  // Android Back guard (see armBackGuard). {android: true|false} turns the Android behaviour (the guard and the html.android edge insets)
+  // on or off for tests; {arm: true} arms it now if a game is live.
+  backGuard(o) {
+    if (o && typeof o.android === 'boolean') { BG.android = o.android; document.documentElement.classList.toggle('android', o.android); if (!o.android) disarmBackGuard(); layout(); }
+    if (o && o.arm) armBackGuard();
+    return { android: BG.android, armed: BG.armed, onEntry: onGuardEntry(), live: backGuardLive(), arms: BG.arms, caught: BG.caught };
+  },
   pause() { state.paused = true; return true; },
   resume() { state.paused = false; wantLoop(); return true; },
   scene(name) {

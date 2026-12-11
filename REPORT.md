@@ -272,3 +272,7 @@ demand). Only matches, Hot Streak, the title demo and the champion confetti run 
 `PRD.md`, `MECHANICS.md`, `DEV-PLAN.md` (milestones, hook spec, test matrix, defect log of 17 fixes),
 `SAMPLES.md` (5 samples; no third-party code used), `research/town-content.md`, `data/facts.json`,
 `src/`, `tests/` (8 files), `tools/` (balance, check-facts), `index.html` (built).
+
+## Mobile landscape player, 2026-12-11
+
+Narrow landscape frames through 759 × 440 use a floating scoreboard above the two thumb zones. Sound and Pause remain together. Tips and commentary fit in the center gap. The short-landscape tests exercise both courts, both hands, Android edge guards and large text.

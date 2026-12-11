@@ -160,8 +160,9 @@ html.android #pad { padding-left: max(calc(16px + var(--sa-l)), var(--edge-guard
    stage ~148 px tall, so Pause and Sound sat on SHOOT (on the stick when left-handed) and SPRINT tucked under the scoreboard; the 3D gym's
    floating scoreboard covered SPRINT too. Here the scoreboard floats over the court on both courts, narrowed to the gap between the stick
    and the button cluster (174 px wide, 8 px clear of it), the first-game tip and the PA line keep to the same gap (see below #coach), and
-   Sound sits beside Pause so both clear the cluster. Taller or narrower frames keep their layout. */
-@media (orientation: landscape) and (max-height: 340px) and (min-width: 760px) {
+   Sound sits beside Pause so both clear the cluster. Up to 385 px tall, because a phone on its side (800x360) had Sound on SHOOT
+   too; taller (844x390, 915x412) or narrower frames keep their layout. */
+@media (orientation: landscape) and (max-height: 385px) and (min-width: 760px) {
   :root { --pad-side: calc(16px + max(var(--sa-l), var(--sa-r))); }
   html.android { --pad-side: max(calc(16px + max(var(--sa-l), var(--sa-r))), var(--edge-guard)); }
   body #sb, body.gl #sb { position: absolute; top: calc(8px + var(--sa-t)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 2 * (var(--pad-side) + 182px)));
@@ -447,7 +448,7 @@ html.android #coach { max-width: min(600px, calc(100% - 2 * (var(--edge-guard) +
 }
 /* Short landscape frames (see #pad): the tip and the PA line sit under the floating scoreboard, in the gap between the stick and the buttons.
    Skip stays beside the tip (the tip's text wraps instead), so a large text size or a Banner Challenge goal line does not push it off the bottom. */
-@media (orientation: landscape) and (max-height: 340px) and (min-width: 760px) {
+@media (orientation: landscape) and (max-height: 385px) and (min-width: 760px) {
   html #coach, html.android #coach { top: var(--coach-top, 100px); max-width: min(600px, calc(100% - 2 * (var(--pad-side) + 182px))); flex-wrap: nowrap; }
   #coach-skip { flex: none; }
   html #pa, html.android #pa { top: var(--coach-top, 100px); max-width: min(560px, calc(100% - 2 * (var(--pad-side) + 182px))); }

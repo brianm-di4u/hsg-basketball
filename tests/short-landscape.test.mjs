@@ -5,7 +5,7 @@
 // insets, and at the largest text size. Taller frames keep their old layout.
 import { exhibition, FORCE_3D, ready3d } from './helpers.mjs';
 
-const SHORT = [[863, 256], [844, 300]];
+const SHORT = [[863, 256], [844, 300], [800, 360]]; // the site player's landscape frames, and a 360 px tall phone on its side
 const GUARD = 32; // the Android Back-gesture strip kept clear (android-edge.test.mjs)
 const PLAY = ['b-pause', 'b-mute', 'stick', 'b-sprint', 'b-switch', 'b-pass', 'b-shoot', 'coach-tip', 'coach-skip'];
 const PANELS = ['sb', 'pa'];

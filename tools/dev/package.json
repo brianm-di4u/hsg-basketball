@@ -5,8 +5,8 @@
   "license": "MIT",
   "dependencies": {
     "esbuild": "0.28.2",
-    "n8ao": "2.0.1",
-    "postprocessing": "6.39.5",
-    "three": "0.186.1"
+    "n8ao": "2.1.1",
+    "postprocessing": "6.39.6",
+    "three": "0.187.0"
   }
 }

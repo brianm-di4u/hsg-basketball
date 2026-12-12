@@ -145,8 +145,8 @@ html.android #pad { padding-left: max(calc(16px + var(--sa-l)), var(--edge-guard
    floating scoreboard covered SPRINT too. Here the scoreboard floats over the court on both courts, narrowed to the gap between the stick
    and the button cluster (174 px wide, 8 px clear of it), the first-game tip and the PA line keep to the same gap (see below #coach), and
    Sound sits beside Pause so both clear the cluster. Up to 385 px tall, because a phone on its side (800x360) had Sound on SHOOT
-   too; taller (844x390, 915x412) or narrower frames keep their layout. */
-@media (orientation: landscape) and (max-height: 385px) and (min-width: 760px) {
+   too. Narrower frames need the floating layout even at 390 px. */
+@media (orientation: landscape) and (max-height: 385px), (orientation: landscape) and (max-width: 759px) and (max-height: 440px) {
   :root { --pad-side: calc(16px + max(var(--sa-l), var(--sa-r))); }
   html.android { --pad-side: max(calc(16px + max(var(--sa-l), var(--sa-r))), var(--edge-guard)); }
   body #sb, body.gl #sb { position: absolute; top: calc(8px + var(--sa-t)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 2 * (var(--pad-side) + 182px)));
@@ -432,10 +432,45 @@ html.android #coach { max-width: min(600px, calc(100% - 2 * (var(--edge-guard) +
 }
 /* Short landscape frames (see #pad): the tip and the PA line sit under the floating scoreboard, in the gap between the stick and the buttons.
    Skip stays beside the tip (the tip's text wraps instead), so a large text size or a Banner Challenge goal line does not push it off the bottom. */
-@media (orientation: landscape) and (max-height: 385px) and (min-width: 760px) {
+@media (orientation: landscape) and (max-height: 385px), (orientation: landscape) and (max-width: 759px) and (max-height: 440px) {
   html #coach, html.android #coach { top: var(--coach-top, 100px); max-width: min(600px, calc(100% - 2 * (var(--pad-side) + 182px))); flex-wrap: nowrap; }
   #coach-skip { flex: none; }
   html #pa, html.android #pa { top: var(--coach-top, 100px); max-width: min(560px, calc(100% - 2 * (var(--pad-side) + 182px))); }
+}
+/* In the mobile player's narrow frame the scoreboard can use the space above
+   both thumbs. Only tips and commentary must fit between the thumb controls. */
+@media (orientation: landscape) and (max-width: 759px) and (max-height: 440px) {
+  body #sb, body.gl #sb {
+    top: calc(4px + var(--sa-t)); width: min(440px, calc(100% - 2 * (var(--pad-side) + 108px)));
+    padding: 3px; gap: 3px; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  #sb .crest, .sb-fouls:has(b) .fl { display: none; }
+  .sb-team, .sb-team:last-child { grid-template-columns: minmax(0, 1fr) auto auto; padding: 2px 3px; column-gap: 3px; }
+  .sb-team:last-child { grid-template-columns: auto auto minmax(0, 1fr); }
+  .sb-team .sb-fouls { grid-column: 1 / -1; gap: 3px; font-size: min(.75rem, 12px); }
+  .lamps { gap: 2px; }
+  .lamps i { width: 5px; height: 5px; }
+  .sb-name { font-size: min(1.1rem, 18px); letter-spacing: .02em; }
+  .sb-score { font-size: min(1.45rem, 24px); }
+  .sb-mid { min-width: 72px; padding: 1px 3px; }
+  .sb-q { font-size: min(.8rem, 14px); }
+  .sb-clock, #sb.so .sb-clock { font-size: min(1.25rem, 21px); }
+  .sb-shot { font-size: min(1rem, 17px); }
+  .sb-shot-l { display: inline; margin-right: 4px; font-size: 11px; }
+  .sb-crowd { height: 4px; margin-top: 2px; }
+  #sb.so .sb-team { flex-direction: column; justify-content: center; gap: 3px; }
+  body #sb .sb-goal { font-size: min(.83rem, 14px); line-height: 1.1; }
+  #stick { width: 116px; height: 116px; }
+  .pbtns { gap: 5px 6px; }
+  .pb, .pb.small { width: 64px; font-size: min(.81rem, 13px); }
+  .pb:not(.small) { height: 62px; }
+  .pb.big { width: 78px; height: 78px; }
+  html #coach, html.android #coach, html #pa, html.android #pa {
+    left: 50%; transform: translateX(-50%); max-width: calc(100% - 2 * (var(--pad-side) + 154px));
+  }
+  #coach-tip, #coach-skip, #pa { padding: 5px; font-size: min(1rem, 17px); letter-spacing: normal; }
+  #coach-tip { gap: 4px; }
+  .coach-dot { display: none; }
 }
 .goal { margin: 0 0 8px; }
 

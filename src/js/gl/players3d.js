@@ -363,7 +363,7 @@ function hairStrand(path, cols = 8, beads = 0, rows = 12) {
 // a headband: a flat loop over the hairline, lower at the back
 const bandGeometry = () => P3.bandGeo || (P3.bandGeo = loft(5, 32, (u, a) => {
   const s = Math.sin(a), c = Math.cos(a), y = 1.762 + 0.012 * c, o = [0, 1, 1, 1, 1, 0][Math.round(u * 5)], h = [0.017, 0.015, 0.006, -0.006, -0.015, -0.017][Math.round(u * 5)];
-  const out = 0.007 * o + 0.007 * (1 - c); return [s * (0.08 + out), y + h, c * (0.1 + out) - 0.004]; // (looser at the back, over the hair)
+  const out = 0.007 * o + 0.007 * (1 - c) + 0.017 * s * s; return [s * (0.08 + out), y + h, c * (0.1 + out) - 0.004]; // (looser at the back, over the hair)
 }));
 function hairGeometry(style, low = 0) {
   const id = style + low;

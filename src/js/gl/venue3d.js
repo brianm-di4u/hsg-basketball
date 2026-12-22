@@ -292,7 +292,8 @@ function makeHoop(side, padColor, capColor) {
   const fade = [];
   g.traverse((o) => { for (const m of [].concat(o.material || [])) if (!fade.includes(m)) fade.push(m); });
   for (const m of fade) { m.transparent = true; m.userData.baseOpacity = m.opacity; }
-  return { g, rim, net, netSim, rimX, dg, rimBaseY: COURT.rimY, fade, faded: false, flash: 0, shake: 0, lastNet: 0, lastRim: 0 };
+  const core = [rimM, lineM, net.material, ...rim.children.map((c) => c.material)]; // what still marks the basket when the rest is left out
+  return { g, rim, net, netSim, rimX, dg, rimBaseY: COURT.rimY, fade, core, faded: false, flash: 0, shake: 0, lastNet: 0, lastRim: 0 };
 }
 
 // ---------------------------------------------------------------- crowd (instanced billboards from the painted atlas)

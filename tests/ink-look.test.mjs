@@ -138,13 +138,19 @@ export const tests = [
       await live(t);
       for (const side of [1, 0]) {
         const r = await G(t, ([side]) => {
+          // the game's own picture ends where the touch pad begins
           const g = window.__game, G3 = window.__G3, m = g.getState().match, at = (x) => (m.dir[side] > 0 ? 94 - x : x);
           g.act('give', side, 0); g.act('place', side, 0, at(24), 25);
-          for (let k = 0; k < 90; k++) { const s = g.getState().match; if (s.phase !== 'live' || s.poss !== side) break; g.step(1); }
+          let n = 0; for (; n < 150; n++) { const s = g.getState().match; if (s.phase !== 'live' || s.poss !== side) break; g.step(1); }
           const s = g.getState().match, q = G3.P(m.dir[side] > 0 ? 88.75 : 5.25, 25, 10); // the ring's own height
-          return { poss: s.poss, X: q.X, Y: q.Y, vis: q.vis, W: innerWidth, H: innerHeight };
+          const h = G3.venue.hoops[m.dir[side] > 0 ? 1 : 0];
+          return { n, back: +G3.backV.toFixed(2), shown: h.rim.visible && h.rim.material.visible && h.net.material.visible, phase: s.phase, poss: s.poss, X: Math.round(q.X), Y: Math.round(q.Y), vis: q.vis, W: innerWidth, H: Math.round(document.querySelector('#pad').getBoundingClientRect().top) };
         }, side);
-        t.expect(r.vis && r.X > 0 && r.X < r.W && r.Y > 40 && r.Y < r.H * 0.8, `side ${side}: the ring is on the screen (${JSON.stringify(r)})`);
+        t.log?.(`side ${side}: ${JSON.stringify(r)}`);
+        t.expect(r.n >= 60, `side ${side}: the possession lasts long enough to judge (${r.n} ticks)`);
+        t.expect(r.shown, `side ${side}: the ring and net are drawn`);
+        t.expect(side === 1 ? r.back > 0.8 : r.back < 0.2, `side ${side}: the camera drops back on defence only (${r.back})`);
+        t.expect(r.vis && r.X > 0 && r.X < r.W && r.Y > 40 && r.Y < r.H - 12, `side ${side}: the ring is on the screen (${JSON.stringify(r)})`);
       }
     },
   },

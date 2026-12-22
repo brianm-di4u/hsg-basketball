@@ -440,7 +440,7 @@ export function draw3d(scene, fx) {
     if (shotX != null && Math.abs(it.pl.x - shotX) > 22) continue; // a shot frames the shooter's neighbourhood
     const q = project(it.pl.x, it.pl.z, 0); if (G3.snap || (q.X > -30 && q.X < G3.W + 30)) nearZ = Math.max(nearZ, it.pl.z);
   }
-  placeCamera(dt, { camX: scene.camX, camZ: scene.camZ, ballX: scene.ball ? scene.ball.x : null, ballZ: scene.ball ? scene.ball.z : null, nearZ: isFinite(nearZ) ? nearZ : null, reduced: scene.reduced, shake: fx.shake, fast: scene.ball && scene.ball.state === 'shot', vertical: scene.vertical, rimPlay: (scene.players || []).some((it) => it.pl.act === 'layup') || !!(scene.ball && scene.ball.state === 'shot' && scene.ball.shot && /layup|dunk/.test(scene.ball.shot.type)) });
+  placeCamera(dt, { camX: scene.camX, camZ: scene.camZ, ballX: scene.ball ? scene.ball.x : null, ballZ: scene.ball ? scene.ball.z : null, nearZ: isFinite(nearZ) ? nearZ : null, reduced: scene.reduced, shake: fx.shake, fast: scene.ball && scene.ball.state === 'shot', vertical: scene.vertical, defend: scene.defend, rimPlay: (scene.players || []).some((it) => it.pl.act === 'layup') || !!(scene.ball && scene.ball.state === 'shot' && scene.ball.shot && /layup|dunk/.test(scene.ball.shot.type)) });
   G3.vertical = scene.vertical || 0;
   const m = scene.m;
   // players
@@ -599,7 +599,7 @@ export function draw3d(scene, fx) {
     // looking down the court on a phone the near hoop would sit in front of the play: leave it out
     const fade = !!scene.vertical && side === (scene.vertical > 0 ? 0 : 1) && !G3.camOverride;
     // (its static parts are merged into the venue mesh, so hide its materials rather than its group)
-    if (fade !== h.faded) { h.faded = fade; for (const m of h.fade) m.visible = !fade; }
+    if (fade !== h.faded) { h.faded = fade; for (const m of h.fade) m.visible = !fade || (inkOn() && h.core.includes(m)); if (inkOn()) h.core[1].opacity = fade ? 0.4 : 1; } // (ink: its ring, net and board frame stay, or a team on defence has no basket to guard)
   }
   for (const side of [0, 1]) {
     const h = V3.hoops[side];

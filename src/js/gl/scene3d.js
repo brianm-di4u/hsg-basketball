@@ -216,6 +216,7 @@ export function clampCam3(x) {
   const lo = half - 19, hi = COURT.L - half + 19; // far enough past the baselines that a drive to the rim stays in frame
   return lo > hi ? HL : Math.min(hi, Math.max(lo, x));
 }
+const CAM_WALL = 64; // feet from centre court; the gym's end walls stand at 66 and are drawn from both sides
 function placeCamera(dt, scene) {
   frameCamera(dt, scene);
   const h = G3.hitFx, star = h && h.sheet && !scene.reduced && !G3.camOverride && h.t < PANEL_S ? G3.players.get(h.idx) : null;
@@ -267,7 +268,13 @@ function frameCamera(dt, scene) {
     const D = (portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (inkOn() && portrait ? 0.38 : 0.3) * (G3.rimZoom || 0));
     const tx = G3.camX - HL + vert * ((portrait ? 3 : 4) - 7 * (G3.backV || 0)), tz = G3.camZ * (portrait ? 0.85 : 0.5);
     const sh = scene.shake ? (Math.random() - 0.5) * scene.shake * 0.5 : 0;
-    cam.position.set(tx - vert * Math.cos(pitch) * D + sh, 3 + Math.sin(pitch) * D, tz + sh);
+    let px = tx - vert * Math.cos(pitch) * D;
+    if (inkOn() && Math.abs(px) > CAM_WALL) { // never back through the end wall: stop short of it and open the lens to keep the court's width
+      px = Math.sign(px) * CAM_WALL;
+      const near = Math.hypot(tx - px, Math.sin(pitch) * D), wide = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * D / near) * 180 / Math.PI;
+      cam.fov = Math.min(fov + 14, wide); cam.updateProjectionMatrix();
+    }
+    cam.position.set(px + sh, 3 + Math.sin(pitch) * D, tz + sh);
     cam.up.set(0, 1, 0);
     // (ink: closing in on the rim looks up at it, and a wide screen leaves the scoreboard's height above the ring)
     cam.lookAt(tx, !inkOn() ? 3 : portrait ? 3 + 3.6 * (G3.rimZoom || 0) : 4.6, tz);

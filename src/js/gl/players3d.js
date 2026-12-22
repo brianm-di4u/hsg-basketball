@@ -441,7 +441,7 @@ function ghostMaterial() {
   const m = new THREE.MeshBasicMaterial({ color: '#FFC52E', depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uInkPx = LOOK.u.uInkPx;
-    sh.fragmentShader = 'uniform float uInkPx;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (fract((gl_FragCoord.x - gl_FragCoord.y) / (7.0 * uInkPx)) > 0.5) discard;');
+    sh.fragmentShader = 'uniform float uInkPx;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (fract((gl_FragCoord.x - gl_FragCoord.y) / (8.0 * uInkPx)) > 0.3) discard;');
   };
   return m;
 }

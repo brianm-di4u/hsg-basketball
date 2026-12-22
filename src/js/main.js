@@ -1249,7 +1249,7 @@ function setSteam(t, m) {
 function drawMatch(m, dt) {
   setSteam(steamFor(m), m);
   // callouts drawn on the court start below the scoreboard and the announcer's note where those lie over it
-  if (inkOn() && R.fx.pops.length) { const top = R.cv ? R.cv.getBoundingClientRect().top : 0; R.clearTop = Math.max(0, ...['#sb', '#pa'].map((s) => $(s)).filter((el) => el && !el.hidden).map((el) => el.getBoundingClientRect().bottom - top)); }
+  if (inkOn() && R.fx.pops.length) { const top = R.cv ? R.cv.getBoundingClientRect().top : 0; R.clearTop = Math.max(0, ...['#sb', '#pa'].map((s) => $(s)).filter((el) => el && !el.hidden).map((el) => el.getBoundingClientRect()).filter((b) => b.top - top < R.v.H * 0.4).map((b) => b.bottom - top)); } // (a note in the lower corner is not in their way)
   const ut = m.user.team;
   const players = m.p.map((pl) => {
     const T = m.teams[pl.t];

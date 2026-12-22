@@ -144,10 +144,25 @@ export const tests = [
           let n = 0; for (; n < 150; n++) { const s = g.getState().match; if (s.phase !== 'live' || s.poss !== side) break; g.step(1); }
           const s = g.getState().match, q = G3.P(m.dir[side] > 0 ? 88.75 : 5.25, 25, 10); // the ring's own height
           const h = G3.venue.hoops[m.dir[side] > 0 ? 1 : 0];
-          return { n, back: +G3.backV.toFixed(2), shown: h.rim.visible && h.rim.material.visible && h.net.material.visible, phase: s.phase, poss: s.poss, X: Math.round(q.X), Y: Math.round(q.Y), vis: q.vis, W: innerWidth, H: Math.round(document.querySelector('#pad').getBoundingClientRect().top) };
+          const res = { n, back: +G3.backV.toFixed(2), shown: h.rim.visible && h.rim.material.visible && h.net.material.visible, phase: s.phase, poss: s.poss, X: Math.round(q.X), Y: Math.round(q.Y), vis: q.vis, W: innerWidth, H: Math.round(document.querySelector('#pad').getBoundingClientRect().top) };
+          // and with the play right under that basket, where the camera backs up the furthest: from there, does any wall stand between it and the floor?
+          const people = new Set(); G3.scene.traverse((o) => { if (o.isSkinnedMesh) for (let q = o; q && q !== G3.scene; q = q.parent) people.add(q); }); // hair and headbands hang on these
+          const seen = (o) => { for (; o; o = o.parent) if (!o.visible || o.isBone || (o !== G3.scene && people.has(o))) return false; return true; }, own = new Set([G3.ball]);
+          for (const hp of G3.venue.hoops) hp.g.traverse((o) => own.add(o)); G3.ball.traverse((o) => own.add(o));
+          const solid = []; G3.scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && !own.has(o) && seen(o)) solid.push(o); });
+          const blocked = () => { const ray = new THREE.Raycaster(), eye = G3.camera.position, out = [];
+            for (const [x, z] of [[at(12), 25], [at(25), 12], [at(25), 38], [at(40), 25], [at(55), 25]]) {
+              const to = new THREE.Vector3(x - 47, 0.5, z - 25).sub(eye), d = to.length(); ray.set(eye, to.normalize()); ray.far = d - 1;
+              for (const hit of ray.intersectObjects(solid, false)) { const mt = [].concat(hit.object.material)[hit.face.materialIndex || 0] || hit.object.material; if (mt.visible && !(mt.transparent && mt.opacity < 0.6)) { out.push(`${mt.name || hit.object.name || hit.object.geometry.type} at ${Math.round(hit.point.x)},${Math.round(hit.point.y)}`); break; } }
+            } return out; };
+          g.act('place', side, 0, at(4), 25); res.far = 0; res.walls = [];
+          for (let k = 0; k < 90; k++) { g.step(1); res.far = Math.max(res.far, Math.round(Math.abs(G3.camera.position.x))); if (k % 6 === 5) res.walls.push(...blocked()); }
+          res.solid = solid.length; res.walls = [...new Set(res.walls)].slice(0, 4);
+          return res;
         }, side);
         t.log?.(`side ${side}: ${JSON.stringify(r)}`);
         t.expect(r.n >= 60, `side ${side}: the possession lasts long enough to judge (${r.n} ticks)`);
+        t.expect(r.solid > 5 && !r.walls.length, `side ${side}: nothing stands between the camera and the floor (${r.walls.join('; ')}; camera up to ${r.far} ft out, ${r.solid} things checked)`);
         t.expect(r.shown, `side ${side}: the ring and net are drawn`);
         t.expect(side === 1 ? r.back > 0.8 : r.back < 0.2, `side ${side}: the camera drops back on defence only (${r.back})`);
         t.expect(r.vis && r.X > 0 && r.X < r.W && r.Y > 40 && r.Y < r.H - 12, `side ${side}: the ring is on the screen (${JSON.stringify(r)})`);

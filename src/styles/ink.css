@@ -35,7 +35,7 @@ body.ink .big { font: 400 1.6rem/1.05 var(--font-display); letter-spacing: .03em
 /* ---------- buttons ---------- */
 body.ink .btn { border: 2px solid var(--edge); border-radius: 0; background: var(--card); color: var(--text); transform: skewX(-7deg); box-shadow: 3px 3px 0 var(--drop); transition: transform .08s ease-out, box-shadow .08s ease-out; }
 body.ink:not(.theme-light) .btn { background: var(--card); border-color: #8C7DA8; }
-body.ink:not(.theme-light) .btn:hover, body.ink:not(.theme-light) .btn:focus-visible, body.ink .btn:hover { border-color: var(--edge); transform: skewX(-7deg) translate(-1px, -2px); box-shadow: 5px 5px 0 var(--plate); }
+body.ink:not(.theme-light) .btn:hover, body.ink:not(.theme-light) .btn:focus-visible, body.ink .btn:hover { border-color: var(--edge); transform: translateY(-2px) skewX(-7deg); box-shadow: 5px 5px 0 var(--plate); }
 body.ink .btn:active { transform: skewX(-7deg) translate(2px, 2px); box-shadow: 0 0 0 var(--drop); }
 body.ink .btn.primary, body.ink .seg-b[aria-pressed="true"], body.ink:not(.theme-light) .btn.primary, body.ink:not(.theme-light) .seg-b[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--edge); }
 body.ink .btn.primary { box-shadow: 4px 4px 0 var(--plate); }
@@ -142,6 +142,8 @@ body.ink #knob { background: #F2B632; border: 3px solid #0F0B16; box-shadow: 3px
 body.ink .iconbtn { border-radius: 0; background: #181322; border-color: #F6EFDF; transform: translateX(-2.8px) skewX(-7deg); } /* moved in by what the slant adds, so it stays 10 px from the edge and off Android's gesture strip */
 body.ink #coach-tip, body.ink #coach-skip, body.ink #pa, body.ink #toast { border-radius: 0; background: #181322; border: 2px solid #F6EFDF; box-shadow: 4px 4px 0 #B8442E; }
 body.ink .coach-dot { border-radius: 0; width: 13px; height: 13px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #F2B632; }
+
+body.ink.replay #pa { visibility: hidden; } /* the note waits: on a phone it stood in front of the hoop */
 
 /* ---------- phones ---------- */
 @media (max-width: 899px) { body.ink .panel.setup > .row.end { margin-bottom: -8px; box-shadow: none; } }

@@ -127,7 +127,10 @@ function init(stage) {
   // a dark outline shell (inverted hull) keeps the ball readable against the floor and the crowd
   const hull = new THREE.Mesh(new THREE.SphereGeometry(0.4, 20, 14), new THREE.MeshBasicMaterial({ color: 0x120a06, side: THREE.BackSide }));
   hull.scale.setScalar(1.14); G3.ball.add(hull);
-  if (inkOn()) { inkify(G3.ball.material, { gloss: '0.4', dots: '0.8', rim: 'vec3(1.0, 0.8, 0.5)', rimK: '0.55', key: 'ball' }); hull.material.color.set(INK); }
+  if (inkOn()) { inkify(G3.ball.material, { gloss: '0.4', dots: '0.8', rim: 'vec3(1.0, 0.8, 0.5)', rimK: '0.55', key: 'ball' }); hull.material.color.set(INK);
+    // on a phone the outline is wider than the ball's own gap to the floor: drawn a little nearer, it is never cut off by the boards
+    hull.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + 0.5, 1.0); gl_Position.z = nearer.z / nearer.w * gl_Position.w;'); };
+  }
   // soft contact shadows under players and the ball (one instanced draw)
   const sc = document.createElement('canvas'); sc.width = sc.height = 64;
   const sg = sc.getContext('2d'), gr = sg.createRadialGradient(32, 32, 2, 32, 32, 31);

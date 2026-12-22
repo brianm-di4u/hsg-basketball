@@ -858,6 +858,9 @@ export function updatePlayer(pm, ctx) {
       T.set(-0.15, 2.2, 0.34).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'R', T, w);
       T.set(0.24, 1.98 - 0.35 * Math.min(1, st.follow / 0.5), 0.36).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'L', T, w); pm.root.updateMatrixWorld(true);
     }
+    // and the legs stay alive in the air: the knees give at the top and reach for the floor again
+    const kn = 0.55 * Math.sin(Math.PI * Math.min(1, st.follow / 0.55)) * Math.min(1, (pl.y || 0) / 0.6), q = P3.tmpQ, e = P3.tmpE;
+    if (kn > 0.01) for (const [n, a] of [['shin_L', kn], ['shin_R', kn * 0.6], ['thigh_L', -kn * 0.3], ['thigh_R', -kn * 0.12]]) { const B = pm.bones[n]; e.set(a, 0, 0, 'YXZ'); q.setFromEuler(e).premultiply(B.inv).multiply(B.model); B.b.quaternion.multiply(q); }
   } else st.follow = 0;
   if (ctx.dribbling && clipPose) {
     const run = Math.min(1, Math.hypot(pl.vx || 0, pl.vz || 0) / 14);

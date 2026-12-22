@@ -1082,7 +1082,7 @@ function matchEvents(m) {
       case 'andone': impact('andone', e.i); pop('AND ONE!', m.p[e.i].x, 8, m.p[e.i].z, '#5FD38A', true); break;
       case 'fouledout': pop('FOULED OUT', m.ball.x, 8, m.ball.z, '#FFB4A8'); announce('A player has fouled out.'); break;
       case 'tip': play('squeak'); break;
-      case 'airball': pop('AIRBALL', m.ball.x, inkOn() ? 9.5 : 6, m.ball.z, '#FFB4A8'); play('sigh', { pan: panAt(m, m.ball.x) }); state.lastShot = 0; break;
+      case 'airball': pop('AIRBALL', m.ball.x + (inkOn() ? (m.ball.x > COURT.L / 2 ? -8 : 8) : 0), inkOn() ? 8.5 : 6, m.ball.z, '#FFB4A8'); play('sigh', { pan: panAt(m, m.ball.x) }); state.lastShot = 0; break;
       case 'gather': if (isUserBall(m, e.i)) { play('meter', { p: 0 }); meterAcc = 0; } break;
       case 'shot': state.mineGrade = isUserBall(m, e.i) && !m.user.auto ? m.user.meterLabel : ''; // the grade of your own shot, for the basket it may make (S1-04)
         if (isUserBall(m, e.i)) { state.mineShotAt = m.time; haptic('release'); state.shotTag = m.ball.shot && !m.user.auto ? (m.ball.shot.contest >= OPEN_AT ? 'OPEN' : 'CONTESTED') : null; }
@@ -1336,7 +1336,10 @@ let steamAcc = 0;
 function drawShootout(dt) {
   const so = state.so;
   if (G3.camOverride && G3.camOverride.attract) { G3.camOverride = null; R.snap = true; }
-  const players = [{ pl: so.sh, r: so.r, kit: so.kit, home: true, user: true }];
+  // the shooter waits with the ball on the hip, then holds it until the release (the old look never told the drawing that the ball is in hand)
+  const inHand = inkOn() && is3d() && so.ball.state === 'held', waits = inHand && so.phase === 'ready';
+  const pl = !inHand ? so.sh : waits ? { ...so.sh, stance: 'ball', lookAt: [COURT.rimX[1], COURT.rimZ] } : { ...so.sh, hasBall: true };
+  const players = [{ pl, r: so.r, kit: so.kit, home: true, user: true }];
   const scale = (DIFF[so.difficulty] || DIFF[1]).win * (so.assist ? 1.5 : 1);
   const meter = so.sh.act === 'shoot' && so.ball.state === 'held' ? { x: so.sh.x, z: so.sh.z, y: so.sh.y, h: so.r.height / 12, v: so.sh.meter, win: 0.05 * scale, label: null }
     : so.labelT > 0 ? { x: so.sh.x, z: so.sh.z, y: so.sh.y, h: so.r.height / 12, v: 0, win: 0.05 * scale, label: so.label } : null;
@@ -1348,7 +1351,7 @@ function drawShootout(dt) {
   setSteam(so.phase === 'live' && so.mult >= 3 ? 0 : -1);
   steamAcc += dt; // 2D: puffs at the shooter's feet; in 3D the venue's steam vents swell instead (the flat puffs read as ghost discs there)
   if (!is3d() && gauge > 0 && steamAcc >= STEAM_GAP - STEAM_FASTER * gauge) { steamAcc = 0; burst('steam', so.sh.x, 1.5, so.sh.z, 1 + Math.ceil(gauge / 2), ['#fff']); }
-  draw({ venue, dt, steam: gauge / 6, cheer: gauge ? Math.min(CHEER_MAX, CHEER_BASE + CHEER_STEP * gauge) : 0, camX: vert ? (so.sh.x + COURT.rimX[1]) / 2 - 4 : R.v && R.v.portrait ? (so.sh.x + COURT.rimX[1]) / 2 - 2 : COURT.rimX[1] - 14, camZ: (so.sh.z + 25) / 2, players, ball: so.ball, meter, vertical: vert });
+  draw({ venue, dt, steam: gauge / 6, cheer: gauge ? Math.min(CHEER_MAX, CHEER_BASE + CHEER_STEP * gauge) : 0, camX: vert ? (so.sh.x + COURT.rimX[1]) / 2 - 4 : R.v && R.v.portrait ? (so.sh.x + COURT.rimX[1]) / 2 - 2 : COURT.rimX[1] - 14, camZ: (so.sh.z + 25) / 2, players, ball: waits ? null : so.ball, meter, vertical: vert });
   updateScoreboard();
 }
 

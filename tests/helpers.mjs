@@ -133,7 +133,8 @@ export function frameMetaInPage() {
   out.ball = { x: bc.x, y: bc.y, r: Math.max(1, Math.abs(bt.y - bc.y)), state: b.state, on: on(bc) };
   out.rims = [P(5.25, 25, 10), P(88.75, 25, 10)].map((q) => ({ x: q.x, y: q.y, on: on(q) }));
   out.players = m.players.map((p) => {
-    const f = P(p.x, p.z, p.y), h = P(p.x, p.z, p.y + 6.2);
+    const pm = window.__G3 && window.__G3.players.get(p.i), at = pm && pm.root.visible ? pm.root.position : null; // where the player is drawn (a dunker is held in front of the rim)
+    const px = at ? at.x + 47 : p.x, pz = at ? at.z + 25 : p.z, f = P(px, pz, p.y), h = P(px, pz, p.y + 6.2);
     return { i: p.i, t: p.t, x: f.x, foot: f.y, head: h.y, px: Math.abs(f.y - h.y), on: on(f) || on(h), holder: b.holder === p.i };
   });
   const near = (x, z) => out.players.some((p) => p.on && Math.hypot(p.x - x, (p.foot + p.head) / 2 - z) < Math.max(18, p.px * 0.7));

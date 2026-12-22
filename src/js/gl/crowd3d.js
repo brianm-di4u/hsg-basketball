@@ -110,7 +110,7 @@ attribute vec4 color; attribute vec4 skinIndex; attribute vec4 skinWeight;
 attribute vec4 aMix; attribute vec3 aShirt; attribute vec3 aPants; attribute vec3 aSkin; attribute vec3 aHair; attribute vec4 aStyle;
 uniform sampler2D tBones; uniform vec3 uClip[${CROWD_CLIPS.length}];
 uniform float uTime, uCheerT, uCheerTeam, uExcite, uBasketX;
-varying vec3 vRest; varying vec4 vPart; varying vec3 vShirt; varying vec3 vPants; varying vec3 vSkin; varying vec3 vHair; varying vec4 vStyle;
+varying vec3 vRest; varying vec4 vPart; varying vec3 vShirt; varying vec3 vPants; varying vec3 vSkin; varying vec3 vHair; varying vec4 vStyle; varying float vLit;
 mat4 boneAt(float row, float i) {
   ivec2 b = ivec2(int(i + 0.5) * 4, int(row + 0.5));
   return mat4(texelFetch(tBones, b, 0), texelFetch(tBones, b + ivec2(1, 0), 0), texelFetch(tBones, b + ivec2(2, 0), 0), texelFetch(tBones, b + ivec2(3, 0), 0));
@@ -163,10 +163,11 @@ const VERT_SKIN = `
   float row = pickRow();
   mat4 skm = skinWeight.x * boneAt(row, skinIndex.x) + skinWeight.y * boneAt(row, skinIndex.y) + skinWeight.z * boneAt(row, skinIndex.z) + skinWeight.w * boneAt(row, skinIndex.w);
   vec3 objectNormal = normalize((skm * vec4(normal, 0.0)).xyz);
+  vLit = aMix.x > 2.5 ? 1.0 : 0.0; // the benches and coaches sit in the court's own light
   vRest = position; vPart = vec4(color.rgb, aMix.w); vShirt = aShirt; vPants = aPants; vSkin = aSkin; vHair = aHair; vStyle = aStyle;
 `;
 const FRAG_HEAD = `
-uniform vec3 uHeadC, uEye; uniform float uDim;
+uniform vec3 uHeadC, uEye; uniform float uDim; varying float vLit;
 varying vec3 vRest; varying vec4 vPart; varying vec3 vShirt; varying vec3 vPants; varying vec3 vSkin; varying vec3 vHair; varying vec4 vStyle;
 // style: x sleeves (0 vest, 1 tee, 2 long), y legs (0 shorts, 1 trousers), z hair (0 short, 1 long, 2 bald, 3 cap), w shoes (0 dark, 1 white)
 // vPart: arm, leg, head flags (blended across a triangle; each cut at 0.5). Clothes are cut by rest-pose height.
@@ -235,9 +236,9 @@ function fanMaterial(body, lod, U) {
       .replace('#include <begin_vertex>', 'vec3 transformed = (skm * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       // (never a fan at the lens: a replay camera can sit right behind a bench)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;\n diffuseColor.rgb = fanColor(vRest) * uDim;');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;\n diffuseColor.rgb = fanColor(vRest) * uDim' + (inkOn() ? ' * (1.0 + 0.7 * vLit)' : '') + ';');
     // (the stands stay a step darker than the court, with a thin room-coloured rim so heads part from the row behind, and one dusk tint holds them together)
-    if (inkOn()) inkShader(sh, { gloss: '0.1', dots: '0.7', rim: 'uInkEnvRim * uDim * (0.55 - 0.42 * uInkSteam)', rimK: '0.4', post: ' reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, inkLum(reflectedLight.directDiffuse) * uInkDusk, uInkCrowd);' });
+    if (inkOn()) inkShader(sh, { gloss: '0.1', dots: '0.7', rim: 'uInkEnvRim * uDim * (0.55 - 0.42 * uInkSteam)', rimK: '0.4', post: ' reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, inkLum(reflectedLight.directDiffuse) * uInkDusk, uInkCrowd * (1.0 - 0.6 * vLit));' });
   };
   mat.customProgramCacheKey = () => (inkOn() ? 'fan3dink' : 'fan3d');
   return mat;

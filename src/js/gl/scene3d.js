@@ -246,7 +246,7 @@ function frameCamera(dt, scene) {
   const edgeV = 24 - 11 * (G3.rimZoom || 0);
   // phones, on defence: the basket under attack is the one behind you, so the frame slides back until it stands above the pad
   const back = vert && inkOn() && scene.defend ? 1 : 0; G3.backV = G3.snap || scene.reduced ? back : (G3.backV || 0) + (back - (G3.backV || 0)) * Math.min(1, dt * 2.6);
-  const nearV = edgeV - 9 * G3.backV, lo = vert > 0 ? nearV : edgeV, hi = COURT.L - (vert < 0 ? nearV : edgeV);
+  const nearV = edgeV - 6 * G3.backV, lo = vert > 0 ? nearV : edgeV, hi = COURT.L - (vert < 0 ? nearV : edgeV);
   let goal = vert ? Math.max(lo, Math.min(hi, scene.camX ?? HL)) : clampCam3(scene.camX ?? HL);
   // a horizontal dead zone: small moves of the play leave the camera still, so the frame stops swimming
   if (!vert && !G3.snap) { const dz = f.span * 0.06, c = G3.camGoal ?? goal; goal = goal > c + dz ? goal - dz : goal < c - dz ? goal + dz : c; }
@@ -266,7 +266,7 @@ function frameCamera(dt, scene) {
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
     const pitch = (portrait ? 32 : 26) * Math.PI / 180, hf = 2 * Math.atan(Math.tan((fov * Math.PI / 180) / 2) * (G3.W / G3.H));
     const D = (portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (inkOn() && portrait ? 0.38 : 0.3) * (G3.rimZoom || 0));
-    const tx = G3.camX - HL + vert * ((portrait ? 3 : 4) - 7 * (G3.backV || 0)), tz = G3.camZ * (portrait ? 0.85 : 0.5);
+    const tx = G3.camX - HL + vert * ((portrait ? 3 : 4) - 5 * (G3.backV || 0)), tz = G3.camZ * (portrait ? 0.85 - 0.35 * (G3.backV || 0) : 0.5); // (on defence it also swings less to the side, so the basket stays in frame)
     const sh = scene.shake ? (Math.random() - 0.5) * scene.shake * 0.5 : 0;
     let px = tx - vert * Math.cos(pitch) * D;
     if (inkOn() && Math.abs(px) > CAM_WALL) { // never back through the end wall: stop short of it and open the lens to keep the court's width
@@ -474,7 +474,7 @@ export function draw3d(scene, fx) {
       pl, r: it.r, dt, snap: G3.snap, hasBall, defending: !!pl.defending, chasing, faceX, faceZ,
       ballX: ball ? ball.x : HL, ballZ: ball ? ball.z : HW, meterF: Math.min(1, (pl.meter || 0) / 1.0), released: !hasBall,
       dribbleY: hasBall ? Math.max(0, Math.min(1, (ball.y - 0.4) / ((it.r.height / 12) * 0.5))) : 0,
-      holdBall: hasBall && m && (m.phase === 'inbound' || m.phase === 'ft' || m.phase === 'dead'),
+      holdBall: hasBall && (m ? m.phase === 'inbound' || m.phase === 'ft' || m.phase === 'dead' : inkOn() && pl.act !== 'shoot'),
       // the sim's bounce: ball height = |sin(dp)|; 0 on the floor, 0.5 at the top (in the hand)
       dribblePhase: hasBall && ball.dp != null ? (ball.dp / Math.PI) % 1 : null,
       ballY: ball ? ball.y : 0, ballTop: (it.r.height / 12) * 0.5 + 0.4, rimX: atk,
@@ -563,7 +563,7 @@ export function draw3d(scene, fx) {
       const shooting = pl && (pl.pl.act === 'shoot' || pl.pl.act === 'layup');
       // handPos is the ball's seat in the palm; on the dribble the ball drops away below the hand
       B.position.copy(handPos);
-      if (!shooting && !ctx0(m)) B.position.y = Math.min(handPos.y, ball.y);
+      if (m && !shooting && !ctx0(m)) B.position.y = Math.min(handPos.y, ball.y);
       // the ball sits in the palm whenever it isn't dropping away on the dribble (model metres, for the tests)
       else if (handScale) G3.ballErr = Math.max(G3.ballErr || 0, B.position.distanceTo(handPos) / handScale);
       if (B.position.y < 0.4) B.position.y = 0.4;

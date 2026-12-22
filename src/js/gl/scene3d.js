@@ -614,6 +614,9 @@ function inkFrame(scene, dt) {
   if (lead && LOOK.steam > 0) rimColor(lead.kit, LOOK.u.uInkSteamC.value);
   G3.hemi.intensity = G3.baseHemi * (1 - 0.86 * LOOK.steam); G3.sun.intensity = G3.baseSun * (1 - 0.8 * LOOK.steam);
   tickLook(G3.time, G3.camera, buf.x, buf.y, G3.tier);
+  // the vents' steam is lit by the room: soft lilac under the house lights, a dim glow of the team's colour in Full Steam
+  const sc = LOOK.u.uInkSteamC.value, k = LOOK.steam, vc = G3.vents.points.material.uniforms.uColor.value;
+  vc.setRGB(0.5 + (sc.r * 0.16 + 0.03 - 0.5) * k, 0.46 + (sc.g * 0.16 + 0.03 - 0.46) * k, 0.58 + (sc.b * 0.16 + 0.05 - 0.58) * k);
   const post = G3.post && G3.post.ink;
   if (!post) return;
   const h = G3.hitFx, o = { steam: LOOK.steam, steamC: LOOK.u.uInkSteamC.value };

@@ -388,7 +388,7 @@ export function makePlayer(build) {
     mesh.parent.add(hull);
   }
   const hairMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
-  if (inkOn()) inkify(hairMat, { gloss: '0.35', dots: '0.6', rim: 'uInkEnvRim', rimK: '0.9' });
+  if (inkOn()) inkify(hairMat, { gloss: '0.35', dots: '0.6', rim: 'mix(uInkEnvRim, uInkSteamC * 0.55, uInkSteam)', rimK: '0.9', key: 'hair' });
   const numMatF = new THREE.MeshStandardMaterial({ transparent: true, premultipliedAlpha: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
   if (inkOn()) inkify(numMatF, { gloss: '0.1', dots: '1.0', premul: true, key: 'num' });
   const numMatB = numMatF.clone();

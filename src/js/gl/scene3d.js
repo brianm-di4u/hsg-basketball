@@ -246,7 +246,7 @@ function frameCamera(dt, scene) {
   const edgeV = 24 - 11 * (G3.rimZoom || 0);
   // phones, on defence: the basket under attack is the one behind you, so the frame slides back until it stands above the pad
   const back = vert && inkOn() && scene.defend ? 1 : 0; G3.backV = G3.snap || scene.reduced ? back : (G3.backV || 0) + (back - (G3.backV || 0)) * Math.min(1, dt * 2.6);
-  const nearV = edgeV - 6 * G3.backV, farV = edgeV - (inkOn() && G3.H > G3.W ? 6 * (1 - (G3.rimZoom || 0)) : 0), lo = vert > 0 ? nearV : farV, hi = COURT.L - (vert < 0 ? nearV : farV); // (ink, upright: closer in under the basket you attack, so a drive is not half a screen of bare floor)
+  const nearV = edgeV - 6 * G3.backV, lo = vert > 0 ? nearV : edgeV, hi = COURT.L - (vert < 0 ? nearV : edgeV); // (no closer in under the basket you attack: the men trailing a drive fall out of the picture and leave more bare floor, 39% against 26%)
   let goal = vert ? Math.max(lo, Math.min(hi, scene.camX ?? HL)) : clampCam3(scene.camX ?? HL);
   // a horizontal dead zone: small moves of the play leave the camera still, so the frame stops swimming
   if (!vert && !G3.snap) { const dz = f.span * 0.06, c = G3.camGoal ?? goal; goal = goal > c + dz ? goal - dz : goal < c - dz ? goal + dz : c; }

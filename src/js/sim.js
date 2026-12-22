@@ -817,6 +817,7 @@ function ballTick(m) {
   }
   if (b.state === 'loose') {
     b.vy -= G * DT; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+    if (b.land && b.vy < 0 && b.y < 4) b.land = null; // down past its landing spot: from here everyone goes to the ball itself
     if (b.y < BALL_R) {
       b.y = BALL_R;
       if (Math.abs(b.vy) > 3) { b.vy = -b.vy * 0.58; say(m, 'floor', {}); } else b.vy = 0;

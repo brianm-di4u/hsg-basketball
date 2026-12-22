@@ -1,0 +1,217 @@
+/* The ink look's menus, scoreboard and pad: printed sheets on a slanted colour plate, headings hung like banners, and
+   buttons cut on the slant with a hard shadow. main.css holds the layout; the body.ink prefix (index.html) puts these
+   rules ahead of it. Colours sit in the variables; the shapes are the same by night and day. */
+body.ink {
+  --panel: #181322; --card: #251D35; --text: #F6EFDF; --muted: #C6BBD0; --primary: #F2B632; --on-primary: #0F0B16; --line: #5C4F74;
+  --accent: #FF9482; --ok: #6FDD98; --tag-bg: #3B3052; --tag-fg: #F6EFDF; --scrim: rgba(12, 8, 20, .42);
+  --ink: #0F0B16; --chalk: #F6EFDF; --edge: #F6EFDF; --plate: #B8442E; --plate2: #F2B632; --drop: #000; --dots: rgba(246, 239, 223, .13);
+}
+body.ink.theme-light {
+  --panel: #F6EFDF; --card: #FFFBF0; --text: #17121F; --muted: #57493C; --primary: #A5341F; --on-primary: #FFF8E8; --line: #17121F;
+  --accent: #9A2A1C; --ok: #22643A; --tag-bg: #EAD9B2; --tag-fg: #2C2130; --scrim: rgba(30, 20, 10, .2);
+  --edge: #17121F; --plate: #E0A526; --plate2: #2C7674; --drop: #17121F; --dots: rgba(23, 18, 31, .12);
+}
+
+/* ---------- sheets ---------- */
+body.ink .panel { position: relative; border: 3px solid var(--edge); border-radius: 0; box-shadow: none; background-color: var(--panel); padding: 24px 28px;
+  background-image: linear-gradient(205deg, transparent 0, var(--panel) 210px), radial-gradient(circle, var(--dots) 2px, transparent 2.6px); background-size: 100% 100%, 9px 9px; background-position: 0 0, 100% 0; background-repeat: no-repeat, repeat; }
+body.ink:not(.theme-light) .panel { background-color: var(--panel); border-color: var(--edge); }
+/* the colour plate behind it (no stacking context on .panel, so this sits under the sheet and over the court) */
+body.ink .panel::before { content: ''; position: absolute; z-index: -1; inset: -15px -19px -17px -15px; pointer-events: none;
+  background: linear-gradient(102deg, var(--plate) 0 71%, var(--plate2) 71%); clip-path: polygon(0 22px, 100% 0, calc(100% - 12px) 100%, 16px calc(100% - 9px)); }
+body.ink #screen.enter .panel { animation: ink-in .16s cubic-bezier(.2, .9, .3, 1); }
+@keyframes ink-in { from { top: 18px; left: -10px; } to { top: 0; left: 0; } }
+body.ink.reduced #screen.enter .panel { animation: none; }
+@media (prefers-reduced-motion: reduce) { body.ink #screen.enter .panel { animation: none; } }
+
+body.ink .panel h1, body.ink .panel h2, body.ink .panel h3 { font-family: var(--font-display); line-height: 1; letter-spacing: .03em; }
+body.ink .panel > h2 { width: fit-content; max-width: calc(100% + 40px); margin: -8px 0 16px -46px; padding: 9px 26px 4px 44px; font-size: 3.1rem; background: var(--primary); color: var(--on-primary); transform: skewX(-9deg); box-shadow: 5px 5px 0 var(--drop); }
+body.ink .panel h3 { font-size: 1.55rem; margin: 4px 0 8px; }
+body.ink .hub-h h2 { font-size: 2.7rem; }
+body.ink .kicker { width: fit-content; background: var(--text); color: var(--panel); padding: 2px 10px 1px; transform: skewX(-9deg); letter-spacing: .08em; margin-bottom: .7em; }
+body.ink .panel > .kicker { margin-bottom: 20px; }
+body.ink .big { font: 400 1.6rem/1.05 var(--font-display); letter-spacing: .03em; }
+
+/* ---------- buttons ---------- */
+body.ink .btn { border: 2px solid var(--edge); border-radius: 0; background: var(--card); color: var(--text); transform: skewX(-7deg); box-shadow: 3px 3px 0 var(--drop); transition: transform .08s ease-out, box-shadow .08s ease-out; }
+body.ink:not(.theme-light) .btn { background: var(--card); border-color: #8C7DA8; }
+body.ink:not(.theme-light) .btn:hover, body.ink:not(.theme-light) .btn:focus-visible, body.ink .btn:hover { border-color: var(--edge); transform: translateY(-2px) skewX(-7deg); box-shadow: 5px 5px 0 var(--plate); }
+body.ink .btn:active { transform: skewX(-7deg) translate(2px, 2px); box-shadow: 0 0 0 var(--drop); }
+body.ink .btn.primary, body.ink .seg-b[aria-pressed="true"], body.ink:not(.theme-light) .btn.primary, body.ink:not(.theme-light) .seg-b[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--edge); }
+body.ink .btn.primary { box-shadow: 4px 4px 0 var(--plate); }
+body.ink.theme-light .btn.primary { box-shadow: 4px 4px 0 var(--drop); }
+body.ink .btn[disabled] { transform: skewX(-7deg); box-shadow: none; }
+body.ink .seg-b { box-shadow: none; }
+body.ink .seg-b.locked { background: transparent; border-style: dashed; color: var(--muted); }
+body.ink .menu .btn, body.ink .row .btn { font-size: 1.55rem; }
+body.ink .menu-row .btn { font-size: 1.35rem; }
+body.reduced.ink .btn { transition: none; }
+
+/* ---------- cards, teams, tags, tabs ---------- */
+body.ink .card, body.ink:not(.theme-light) .card { background: var(--card); border: 2px solid var(--line); border-radius: 0; }
+body.ink .card.ok { border-color: var(--ok); } body.ink .card.bad { border-color: var(--accent); }
+body.ink .card.fact { border-left: 8px solid var(--primary); }
+body.ink .pennant { position: relative; }
+body.ink .pennant::before { content: ''; position: absolute; inset: 0; background: var(--tc2); clip-path: polygon(evenodd, 0 0, 100% 0, 100% 72%, 50% 100%, 0 72%, 0 0, 5px 5px, calc(100% - 5px) 5px, calc(100% - 5px) calc(72% - 3px), 50% calc(100% - 6px), 5px calc(72% - 3px), 5px 5px); } /* a black school banner on a dark card needs its edge */
+body.ink .card.next { border-color: var(--edge); border-width: 3px; }
+body.ink .tcard, body.ink:not(.theme-light) .tcard { border: 2px solid var(--line); border-radius: 0; padding-left: 28px; color: var(--text); background: linear-gradient(104deg, var(--tc) 0 15px, var(--tc2) 15px 19px, transparent 19.6px) var(--card); }
+body.ink .tcard:hover { border-color: var(--edge); }
+body.ink .tcard.sel, body.ink:not(.theme-light) .tcard.sel { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), 4px 4px 0 var(--drop); }
+body.ink .tc-txt b { font: 400 1.3rem/1 var(--font-display); letter-spacing: .04em; }
+body.ink .tag { border-radius: 0; transform: skewX(-9deg); }
+/* the exhibition's cards: the name on one line, the colours beside the mascot, so every option fits an 800 px screen */
+@media (min-width: 900px) {
+  body.ink .pickers .tcard, body.ink:not(.theme-light) .pickers .tcard { min-height: 46px; padding: 3px 6px 3px 25px; gap: 7px; }
+  body.ink .pickers .crest { width: 28px; height: 28px; } body.ink .pickers .tc-txt b { font-size: 1.12rem; letter-spacing: .02em; white-space: nowrap; }
+  body.ink .pickers .tc-txt { line-height: 1.15; row-gap: 0; } body.ink .pickers .tc-txt > span:not(.tc-col):not(.tag) { flex-basis: auto; }
+  body.ink .pickers .tcard.sel::after { margin-left: auto; font-size: 1rem; }
+  body.ink .panel.setup > h2 { font-size: 2.6rem; margin-bottom: 8px; } body.ink .panel.setup .tgrid { margin-bottom: 6px; }
+}
+/* rows fade out above the pinned buttons instead of being cut through */
+body.ink #screen.more .panel.setup > .row.end { border-top: 0; }
+body.ink #screen.more .panel.setup > .row.end::after { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 34px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
+body.ink .tab { font: 400 1.3rem/1 var(--font-display); letter-spacing: .05em; padding-top: 12px; border: 0; margin: 0; transform: skewX(-7deg); }
+body.ink .tab[aria-selected="true"] { background: var(--primary); color: var(--on-primary); }
+body.ink .tabs { border-bottom: 3px solid var(--edge); }
+body.ink .bgame, body.ink .ach li, body.ink .cal li, body.ink kbd { border-radius: 0; }
+body.ink .bgame { border: 2px solid var(--line); }
+body.ink .pen { border-radius: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 50%, 100% 100%, 0 100%); padding-right: 24px; }
+body.ink .tbl th { font: 400 1.1rem/1 var(--font-display); letter-spacing: .05em; border-bottom: 2px solid var(--edge); }
+body.ink .final-score em { font: 400 4.6rem/.9 var(--font-display); transform: skewX(-7deg); }
+body.ink .final-score b { font: 400 1.5rem/1 var(--font-display); letter-spacing: .04em; }
+body.ink .panel.setup > .row.end { background: var(--panel); border-top: 2px solid var(--line); padding: 12px 14px 16px 8px; bottom: calc(-40px - var(--sa-b)); margin: 0 -8px -24px; } /* wider than the cards, so a picked card's edge and shadow never show beside it */
+body.ink #screen.more .panel.setup > .row.end, body.ink.theme-light .panel.setup > .row.end { background: var(--panel); box-shadow: none; }
+
+/* ---------- title: the name at poster size on a slab down the left, the court and a player on the right ---------- */
+body.ink .title-panel, body.ink.theme-light .title-panel { background: var(--panel); color: var(--text); border: 3px solid var(--edge); }
+body.ink .logo { transform: skewX(-7deg); }
+body.ink .logo .l1, body.ink.theme-light .logo .l1 { color: var(--primary); }
+body.ink .logo .l2, body.ink.theme-light .logo .l2 { color: var(--text); text-shadow: 4px 4px 0 var(--plate), 8px 8px 0 var(--drop); }
+body.ink.theme-light .logo .l2 { text-shadow: 4px 4px 0 var(--plate); }
+@media (min-width: 900px) and (min-height: 521px) {
+  body.ink[data-scene="title"] #screen { justify-content: flex-start; padding: 0 0 0 clamp(28px, 5vw, 96px);
+    background: linear-gradient(98deg, var(--panel) 0 calc(clamp(28px, 5vw, 96px) + 540px), var(--edge) 0 calc(clamp(28px, 5vw, 96px) + 543px), var(--plate2) 0 calc(clamp(28px, 5vw, 96px) + 558px), var(--plate) 0 calc(clamp(28px, 5vw, 96px) + 596px), transparent 0); }
+  body.ink .title-panel, body.ink.theme-light .title-panel { width: 400px; border: 0; padding: 18px 0; text-align: left; background: var(--panel); }
+  body.ink .title-panel::before { display: none; }
+  body.ink .title-panel .logo { align-items: flex-start; margin: 0 0 6px; }
+  body.ink .title-panel .logo .l1 { font-size: 2.3rem; letter-spacing: .34em; line-height: 1; padding: 0; }
+  body.ink .title-panel .logo .l2 { font-size: 11.2rem; line-height: .8; letter-spacing: 0; text-shadow: 6px 6px 0 var(--plate); }
+  body.ink .title-panel .menu .btn { text-align: left; padding: 9px 20px 6px; width: auto; }
+  body.ink .title-panel .menu { gap: 9px; margin: 14px 0 10px; }
+  body.ink .title-panel .btn small { display: inline; margin-left: 8px; }
+}
+@media (min-width: 900px) and (min-height: 521px) and (max-height: 860px) { body.ink .title-panel .logo .l2 { font-size: 8.6rem; } body.ink .title-panel .logo .l1 { font-size: 1.8rem; } }
+
+/* two posed players stand either side of these sheets (main.js menuHeroes): the court behind them stays lit */
+body.ink.gl:is([data-scene="select"], [data-scene="hub"], [data-scene="roster"], [data-scene="seasonSetup"], [data-scene="challenges"], [data-scene="trophies"]):not(.heroes) #screen { background: rgba(12, 8, 20, .12); }
+
+/* ---------- champions ---------- */
+body.ink .champ-panel { border-color: var(--edge); }
+body.ink .champ-panel::before { background: linear-gradient(102deg, var(--tc) 0 71%, var(--tc2) 71%); }
+body.ink .champ-panel > h2 { margin-left: auto; margin-right: auto; padding-left: 28px; font-size: 3.6rem; }
+
+/* ---------- scoreboard: three plates on the slant, chalk numbers, the clock in the middle ---------- */
+body.ink #sb { background: var(--ink); --ink: #0F0B16; border-bottom: 4px solid #F2B632; box-shadow: none; }
+body.ink .sb-team { background: #181322; border: 0; border-radius: 0; box-shadow: none; transform: skewX(-8deg); background-image: linear-gradient(90deg, var(--tc, #3B3052) 0 44px, var(--tc2, #F2B632) 44px 48px, transparent 48px); column-gap: 10px; }
+body.ink .sb-team:last-child { background-image: linear-gradient(270deg, var(--tc, #3B3052) 0 44px, var(--tc2, #F2B632) 44px 48px, transparent 48px); }
+body.ink #sb.so .sb-team { background-image: none; }
+body.ink .sb-team .crest { transform: skewX(8deg); }
+body.ink .sb-name { color: #F6EFDF; font-size: 1.5rem; padding-left: 4px; }
+body.ink .sb-team:last-child .sb-name { padding: 0 6px 0 0; }
+body.ink .sb-score { font: 400 2.7rem/.86 var(--font-display); color: #FFF8E8; text-shadow: none; padding-top: 4px; }
+body.ink .sb-team.poss .sb-arrow { filter: none; border-left-color: #F2B632; }
+body.ink .sb-team .sb-fouls { padding-left: 4px; }
+body.ink .lamps i { border-radius: 0; background: #8E7DB8; box-shadow: none; } body.ink .lamps i.on { background: #FF7A62; box-shadow: none; }
+body.ink .sb-mid { background: #F6EFDF; border: 0; border-radius: 0; box-shadow: none; transform: skewX(-8deg); }
+body.ink .sb-q { color: #4A3D5C; }
+body.ink .sb-clock, body.ink #sb.so .sb-clock { font: 400 2.1rem/.95 var(--font-display); letter-spacing: .03em; color: #0F0B16; text-shadow: none; }
+body.ink .sb-shot { color: #0B5763; text-shadow: none; } body.ink .sb-shot.low { color: #A8230F; text-shadow: none; }
+body.ink .sb-shot { text-align: center; }
+body.ink .sb-crowd { border-radius: 0; background: #CDBFA6; } body.ink .sb-crowd i { background: #B8442E; }
+body.ink #sb.steam .sb-mid { background: #F2B632; }
+body.ink #sb .sb-goal { justify-self: center; background: #181322; padding: 3px 14px 2px; transform: skewX(-8deg); }
+@media (min-width: 760px) {
+  body.ink.gl #sb { background: none; border: 0; padding: 0; gap: 5px; filter: drop-shadow(4px 4px 0 rgba(15, 11, 22, .85)); }
+}
+@media (max-width: 600px) {
+  body.ink .sb-team { background-image: linear-gradient(90deg, var(--tc, #3B3052) 0 9px, var(--tc2, #F2B632) 9px 12px, transparent 12px); padding-left: 16px; column-gap: 4px; }
+  body.ink .sb-team:last-child { background-image: linear-gradient(270deg, var(--tc, #3B3052) 0 9px, var(--tc2, #F2B632) 9px 12px, transparent 12px); padding-left: 6px; padding-right: 16px; }
+  body.ink #sb.so .sb-team:last-child { padding: 4px 8px; column-gap: 6px; } body.ink #sb.so .sb-steam { overflow: visible; flex: 0 0 auto; } body.ink #sb.so .gauge { gap: 2px; } body.ink #sb.so .gauge i { width: 8px; height: 8px; }
+  body.ink .sb-name { font-size: 1.15rem; padding: 0; } body.ink .sb-score { font-size: 2rem; } body.ink .sb-clock, body.ink #sb.so .sb-clock { font-size: 1.6rem; }
+}
+@media (orientation: landscape) and (max-height: 385px), (orientation: landscape) and (max-width: 759px) and (max-height: 440px) {
+  body.ink #sb, body.ink.gl #sb { border: 0; background: none; padding: 0; gap: 4px; }
+  body.ink .sb-team, body.ink .sb-team:last-child { background-image: none; border-bottom: 4px solid var(--tc, #F2B632); padding: 2px 6px; column-gap: 4px; }
+  body.ink .sb-name { font-size: min(1.1rem, 18px); padding: 0; } body.ink .sb-score { font-size: min(1.7rem, 27px); } body.ink .sb-clock, body.ink #sb.so .sb-clock { font-size: min(1.45rem, 24px); }
+}
+
+/* ---------- pad, tips, toasts ---------- */
+body.ink #pad { background-color: #181322; border-top: 4px solid #F2B632; background-image: radial-gradient(circle, rgba(246, 239, 223, .09) 2px, transparent 2.6px); background-size: 9px 9px; }
+@media (orientation: landscape) and (max-height: 520px) { body.ink #pad { background: transparent; border: 0; } }
+body.ink .pb { background: #F6EFDF; color: #0F0B16; border-color: #0F0B16; box-shadow: 3px 4px 0 #0F0B16, 0 0 0 2px #F6EFDF; }
+body.ink .pb.big { background: #F2B632; box-shadow: 3px 4px 0 #0F0B16, 0 0 0 2px #F2B632; } body.ink #b-sprint { background: #7FD0C4; box-shadow: 3px 4px 0 #0F0B16, 0 0 0 2px #7FD0C4; }
+body.ink .pb.on { transform: translate(2px, 3px); box-shadow: 0 0 0 2px #F6EFDF; }
+body.ink #stick { background: radial-gradient(circle, #251D35 58%, #F6EFDF 59% 62%, #251D35 63%); border: 3px solid #0F0B16; }
+body.ink #knob { background: #F2B632; border: 3px solid #0F0B16; box-shadow: 3px 3px 0 #0F0B16; }
+body.ink .iconbtn { border-radius: 0; background: #181322; border-color: #F6EFDF; transform: translateX(-2.8px) skewX(-7deg); } /* moved in by what the slant adds, so it stays 10 px from the edge and off Android's gesture strip */
+body.ink #coach-tip, body.ink #coach-skip, body.ink #pa, body.ink #toast { border-radius: 0; background: #181322; border: 2px solid #F6EFDF; box-shadow: 4px 4px 0 #B8442E; }
+body.ink .coach-dot { border-radius: 0; width: 13px; height: 13px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #F2B632; }
+
+@media (orientation: portrait) { body.ink.gl #b-mute { top: 10px; right: calc(66px + var(--sa-r)); } html.android body.ink.gl #b-mute { right: calc(max(calc(10px + var(--sa-r)), var(--edge-guard)) + 56px); } } @media (orientation: portrait) and (max-width: 600px) { body.ink.gl #coach { max-width: calc(100% - 132px); } html.android body.ink.gl #coach { max-width: calc(100% - 2 * var(--edge-guard) - 110px); } } /* side by side, over the back wall: stacked, Sound covered the player you would pass to */
+body.ink.replay #pa { visibility: hidden; } /* the note waits: on a phone it stood in front of the hoop */
+/* The announcer's note keeps off the play: a lower third in the corner on a wide screen, one slim strip under the
+   scoreboard on a phone, and it fades while the ball or the basket under attack is behind it (main.js paAside). */
+body.ink #pa { transition: opacity .12s; } body.ink #pa.aside { opacity: 0; }
+@media (min-width: 900px) and (min-height: 521px) { body.ink.gl:has(#pad[hidden]) #pa { top: auto; bottom: 18px; left: 20px; transform: none; max-width: 400px; text-align: left; } }
+@media (max-width: 600px) and (orientation: portrait) { body.ink #pa { top: 5px; padding: 3px 10px 2px; line-height: 1.25; text-align: left; box-shadow: 3px 3px 0 #B8442E; } body.ink #pa b { display: inline; margin-right: 8px; } }
+/* while the 3D gym loads, a dark sheet instead of the flat court */
+body.ink.wait3d[data-scene="title"] #cv { opacity: 0; }
+
+/* ---------- phones ---------- */
+@media (max-width: 899px) { body.ink .panel.setup > .row.end { margin-bottom: -8px; box-shadow: none; } }
+@media (max-width: 600px) { body.ink .panel.setup > .row.end { bottom: calc(-30px - var(--sa-b)); } }
+@media (max-width: 600px) {
+  body.ink .panel { padding: 18px 15px; border-width: 2px; }
+  html.android body.ink .panel { padding-left: 20px; padding-right: 20px; }
+  body.ink .panel::before { inset: -9px -11px -10px -10px; clip-path: polygon(0 12px, 100% 0, calc(100% - 6px) 100%, 9px calc(100% - 6px)); }
+  body.ink .panel > h2 { font-size: 2.5rem; margin: -10px 0 12px -26px; padding: 8px 18px 3px 26px; }
+  body.ink .hub-h h2 { font-size: 2.1rem; }
+  body.ink .tcard { padding-left: 20px; background: linear-gradient(104deg, var(--tc) 0 9px, var(--tc2) 9px 12px, transparent 12.6px) var(--card); }
+  body.ink:not(.theme-light) .tcard { padding-left: 20px; background: linear-gradient(104deg, var(--tc) 0 9px, var(--tc2) 9px 12px, transparent 12.6px) var(--card); }
+  body.ink .tc-txt b { font-size: 1.15rem; }
+  body.ink .menu .btn, body.ink .row .btn { font-size: 1.35rem; } body.ink .title-panel .menu .btn { font-size: 1.25rem; letter-spacing: .02em; }
+  body.ink .final-score em { font-size: 3.6rem; }
+}
+/* two players from the chosen school stand in the band above the sheet (main.js menuHeroes) */
+body.ink.heroes #screen { padding-top: calc(132px + var(--sa-t)); background: linear-gradient(transparent 0 90px, var(--scrim) 200px); }
+body.ink.heroes .panel { margin-top: 0; }
+body.ink[data-scene="champion"] #sb { display: none; }
+body.ink[data-scene="champion"] #screen { background: rgba(8, 10, 20, .08); } /* the winners stand in full light */
+@media (min-width: 900px) { body.ink.gl[data-scene="pause"] #sb { visibility: hidden; } } /* the card carries the score; the two overlapped */
+body.ink.heroes .champ-panel > h2 { font-size: 2.9rem; }
+body.ink.heroes[data-scene="champion"] #screen { padding-top: calc(42vh + var(--sa-t)); background: none; }
+body.ink.heroes .champ-panel .pennant, body.ink.heroes .champ-panel > .crest { display: none; }
+.nb { white-space: nowrap; }
+
+/* a menu longer than the screen fades out at the bottom and says so, instead of cutting a line in half */
+body.ink #screen.more:not(:has(.panel.setup))::after { content: 'More below \25BE'; position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; height: 78px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(10px + var(--sa-b));
+  background: linear-gradient(transparent, #0F0B16 62%); color: #F6EFDF; font: 700 1.05rem/1 var(--font-text); pointer-events: none; }
+@media (min-width: 760px) and (min-height: 621px) { body.ink:is([data-scene="pause"], [data-scene="soPause"], [data-scene="break"], [data-scene="final"]) #screen { padding-top: 112px; } } /* clear of the scoreboard, its tilted colour plate included */
+
+/* the home crowd's meter says what it is */
+body.ink .sb-crowd-l { font: 700 .82rem/1 var(--font-text); letter-spacing: .08em; color: #5A4A3C; margin-top: 3px; }
+@media (max-height: 520px) { body.ink .sb-crowd-l { display: none; } }
+
+/* the match-up card that stands in while the gym is built */
+#hold { position: absolute; inset: 0; z-index: 3; overflow: hidden; background: #0F0B16; }
+#hold[hidden] { display: none; }
+.hold-t { position: absolute; top: 0; bottom: 0; width: 62%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(circle, rgba(15, 11, 22, .28) 32%, transparent 34%) 0 0 / 14px 14px, var(--tc); }
+.hold-h { left: 0; padding-right: 16%; clip-path: polygon(0 0, 100% 0, 74% 100%, 0 100%); }
+.hold-a { right: 0; padding-left: 16%; clip-path: polygon(26% 0, 100% 0, 100% 100%, 0 100%); }
+.hold-t img { width: clamp(72px, 12vw, 150px); height: auto; filter: drop-shadow(5px 5px 0 #0F0B16); }
+.hold-t b { padding: 6px 18px 2px; background: #0F0B16; color: #F6EFDF; font: 400 clamp(1.7rem, 4vw, 3.4rem)/1.05 var(--font-display); letter-spacing: .03em; text-align: center; transform: skewX(-9deg); }
+#hold i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) skewX(-9deg); padding: 8px 18px 2px; background: #F6EFDF; color: #0F0B16; font: 400 clamp(2rem, 5vw, 4rem)/1 var(--font-display); box-shadow: 5px 5px 0 #B8442E; }
+#hold p { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 7px 14px; background: #0F0B16; color: #F6EFDF; font: 700 1rem/1.3 var(--font-text); text-align: center; }
+/* the three difficulties stay on one row */
+body.ink .diffw .seg { flex-wrap: nowrap; } body.ink .diffw .seg-l { min-width: 5.6em; } body.ink .diffw .seg-b { padding-left: 9px; padding-right: 9px; white-space: nowrap; }
+@media (max-width: 560px) { body.ink .diffw .seg { flex-wrap: wrap; } body.ink .diffw .seg-l { flex-basis: 100%; } body.ink .diffw .seg-b { flex: 1 1 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; } }

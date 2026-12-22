@@ -7,6 +7,8 @@
 /* global THREE */
 import { GLOW } from './post.js';
 import { contrast } from '../util.js';
+import { LOOK } from './look.js';
+import { inkPaint } from './ink-material.js';
 
 // exposure for the baked light, calibrated with tools/probe.mjs against the lite gym: the court a touch brighter
 // than the lite floor (floorY about 0.24), the stands and walls as bright as before
@@ -65,6 +67,7 @@ export function addShell(g, shell, home, floorMat, wallTex, C) {
       m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += lightMapTexel.rgb * lightMapIntensity * RECIPROCAL_PI;', 'reflectedLight.indirectDiffuse += lightMapTexel.rgb * lightMapIntensity * RECIPROCAL_PI + vec3(0.09);'); };
       m.customProgramCacheKey = () => 'arenaFloorLit';
     }
+    if (name !== 'lamp') inkPaint(m, { floor: name === 'wall' && shell.kind !== 'arena' ? 0.16 : 0, brush: name === 'ceiling' || name === 'steel' ? 0.12 : 0.28, dusk: name === 'surround' ? 0 : LOOK.preset.wallDusk, key: shell.kind === 'arena' && (name === 'seat' || name === 'step' || name === 'wall') ? 'lit' : '' });
     o.material = m;
     o.userData.hq = true;
   });

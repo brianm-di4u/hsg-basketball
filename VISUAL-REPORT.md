@@ -1,5 +1,52 @@
 # VISUAL-REPORT: Spa City Hoops visual overhaul
 
+## v4: the ink look (December 2026): 7.3 → 7.6
+
+The 3D game is now drawn like a comic: flat two-step light, ink outlines and a rim light in each team's colour. The broadcast look
+of v2 and v3 is gone. The classic 2D court is still the fallback. The study and the decisions behind it are in `VISUAL-PLAN.md`.
+The owner approved a first slice on 2026-12-21 and the whole game on 2026-12-22.
+
+**Result.** Two independent reviewers (Claude and Gemini) scored each round against the same rubric, without being told what had
+changed. Both ended at **7.6**.
+The target (8.5, no category under 8) was **not met**. The last fixes and the clean-up came after that round and were not rescored.
+
+| Round | Overall | Art | Lighting | Animation | UI | Typography | Readability | Mobile | Authenticity |
+|---|---|---|---|---|---|---|---|---|---|
+| v3 final | 7.3 | 7 | 7 | 7 | 7.5 | 8 | 7 | 7.5 | 7.5 |
+| v4-m5-r2, A / B | 7.1 / 6.6 | 7 / 7 | 7 / 6.5 | 7 / 6 | 7 / 6.5 | 8 / 7.5 | 6.5 / 6 | 7 / 6 | 7.5 / 7.5 |
+| v4-m5-r5, A / B | 7.4 / 7.2 | 7.5 / 7.5 | 7 / 7 | 7 / 6.5 | 7.5 / 7.5 | 8 / 7.5 | 7 / 7 | 7.5 / 7 | 8 / 7.5 |
+| v4-m6-r2, A / B | **7.6 / 7.6** | 7.5 / 7.5 | 7 / 7 | 7.5 / 7.5 | 8 / 7.5 | 8 / 8 | 7 / 7.5 | 7.5 / 7.5 | 8 / 8 |
+
+The full texts are `review/v4-m5-r2.md`, `review/v4-m5-r5.md` and `review/v4-m6-r2.md`.
+
+**What was built**
+- **Light:** our own cartoon shader on players, ball, crowd and props, brushed paint on the baked walls, and one light per school.
+- **Players:** reshaped bodies with closed collars and armholes, soled shoes, hands and drawn faces; fuller hair; numbers printed on
+  the cloth; and a lighter body for phones (`players-lite`).
+- **Motion:** dunks with a landing crouch, jumpers whose arms come down, a livelier guard stance, and bodies drawn a step apart
+  when they line up for the camera (at most 1.6 ft from where the game has them).
+- **Big moments:** a comic panel for dunks and blocks; focus lines, a floor ring and paper shards for the others; "Full Steam" on a
+  scoring run, in a close last minute and at Hot Streak x3.
+- **Your player:** a floor ring with a pointer, and a gold outline that shows through anyone standing in front.
+- **Menus:** slanted ink-and-chalk sheets, by night and by day, with posed players on phones too, and a full phone champion screen.
+- **Phones:** a camera that keeps you, the ball and the basket under attack in the picture, and Sound beside Pause.
+- **Settings:** "Reduce flashing" is new.
+
+**Performance (RTX 5060, uncapped)**, against `main` on the same day: about 10–25% slower, with plenty in hand. Desktop
+game 484 → 396 fps, arena 474 → 414; phone game 745 → 561, arena 652 → 589. Triangles: 1.14M in a desktop game and 1.46M in the
+arena (budget 1.5M), 0.34M and 0.51M on a phone (budget 0.6M).
+
+**Still weak**
+- Players bunch under the basket after some rebounds. The game puts them there, so only a rules change would fix it.
+- The dunk's take-off is thin and it hangs in one pose. Bench and crowd faces are blocky up close.
+- Phone drives by a lone ball handler still show a lot of bare floor, and Full Steam is murky on a phone.
+- The scoreboard covers the top of the backboard in Hot Streak, and heads break up the arena's STATE FINALS ribbon.
+- The title screen is half blank for about a second while the detailed art loads, and misses its uncapped frame-rate target, as it did
+  before this work.
+- It has not been tried on a real iPhone or Android phone, only in an emulated one.
+
+---
+
 ## v3 campaign (October 2026): 6.1 → 7.3
 
 The v3 campaign rebuilt the look in seven milestones, each scored by an adversarial review panel on real-GPU

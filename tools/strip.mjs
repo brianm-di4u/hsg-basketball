@@ -24,7 +24,8 @@ const cells = frames.map((f, k) => {
   const m = metas[k] || {}, ps = m.players || [];
   const p = (want != null ? ps.find((q) => q.i === +want) : ps.find((q) => q.holder)) || ps.find((q) => q.on) || { x: m.W / 2, foot: m.H * 0.6, px: 140 };
   const h = Math.max(120, p.px * 1.7), w = h * 0.62;
-  return { f, x: (p.x - w / 2) * dpr, y: (p.foot - h * 0.86) * dpr, w: w * dpr, h: h * dpr };
+  const fit = (v, size, room) => Math.max(0, Math.min(room - size, v)); // never past the picture's edge
+  return { f, x: fit(p.x - w / 2, w, m.W || 1280) * dpr, y: fit(p.foot - h * 0.86, h, m.H || 800) * dpr, w: w * dpr, h: h * dpr };
 });
 const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(dir, f)).toString('base64');
 await page.setContent(`<!doctype html><style>body{margin:0;background:#111;font:600 13px system-ui;color:#eee}

@@ -106,7 +106,9 @@ export const tests = [
         await t.waitForStable();
         const by = Object.fromEntries((await controls(t)).list.map((b) => [b.id, b]));
         // (In a short landscape frame Sound sits beside Pause, 66 px in, since the short-landscape fix of 2026-12-11.)
-        const muteR = h <= 385 && w >= 760 ? 66 : 10;
+        // (On an upright phone the 3D court puts it there too: stacked, it covered the player you would pass to. The classic court keeps it stacked.)
+        const court3d = await t.page.evaluate(() => document.body.classList.contains('ink') && document.body.classList.contains('gl'));
+        const muteR = (h <= 385 && w >= 760) || (h > w && court3d) ? 66 : 10;
         t.expect(Math.abs(by['b-pause'].r - 10) < 1 && Math.abs(by['b-mute'].r - muteR) < 1, `${w}x${h}: pause stays 10 px from the right (${by['b-pause'].r.toFixed(0)}) and sound ${muteR} (${by['b-mute'].r.toFixed(0)})`);
         t.expect(by.stick.l < 20, `${w}x${h}: the stick keeps its place (${by.stick.l.toFixed(0)} px in)`);
         for (const id of PLAY) if (by[id]) t.expect(by[id].t >= -0.5 && by[id].b >= -0.5, `${w}x${h}: #${id} is inside the viewport`);

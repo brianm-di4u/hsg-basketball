@@ -430,6 +430,12 @@ export async function runSuite({ gameDir, testDir, milestone = 'latest', viewpor
       }
       if (!test.allowConsoleErrors) for (const c of results.consoleErrors) t.fail('console error: ' + c);
       for (const u of results.external) t.fail('external request blocked: ' + u);
+      // Every test shares one browser. Without a graphics card, the 3D frames a test leaves queued keep the next page from
+      // loading (44 s was measured on four cores), so wait for them here. Reading one pixel back returns once all are drawn.
+      await Promise.race([page.evaluate(() => {
+        const r = window.__G3 && window.__G3.renderer; if (!r) return;
+        const gl = r.getContext(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      }).catch(() => { /* the test closed or lost its page */ }), new Promise((r) => setTimeout(r, 120000).unref())]);
       await context.close();
 
       const pass = results.failures.length === 0;

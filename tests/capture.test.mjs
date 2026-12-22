@@ -147,7 +147,7 @@ export const tests = [
       // a dunk: the center at speed just outside the restricted area (the sim picks a dunk for a fast, long reach)
       await liveGame(t, { seed: 12, home: 'hot-springs', away: 'lakeside', user: 'none' });
       await G(t, () => { const g = window.__game; g.act('give', 0, 4); g.act('place', 0, 4, 84.6, 25); for (let s = 0; s < 5; s++) g.act('place', 1, s, 40, 5 + s * 10); g.act('push', 0, 4, 14, 0); g.act('cam', null); g.act('shootAt', 1); });
-      await burst(t, 'dunk', { frames: 16, every: 3 });
+      await burst(t, 'dunk', { frames: 26, every: 3 }); // through the hang on the rim to the landing
       // open play: running, dribbling, defensive slides
       await liveGame(t, { seed: 14, home: 'lake-hamilton', away: 'hot-springs', user: 'none' });
       await t.game('step', 240);

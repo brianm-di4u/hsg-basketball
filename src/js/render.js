@@ -53,9 +53,9 @@ export function burst(kind, x, y, z, n = 24, colors = ['#D4AF37', '#F4F1EA']) {
 export function shake(a) { if (!R.reduced) R.fx.shake = Math.max(R.fx.shake, a); }
 export function netHit(side) { R.fx.net[side] = 1; }
 export function rimHit(side) { R.fx.rim[side] = 1; }
-export function confetti(colors) {
+export function confetti(colors, n = 140) {
   if (R.reduced) return;
-  for (let k = 0; k < 140; k++) R.fx.parts.push({ kind: 'conf', x: R.v.camX + (rnd(R.cosmo) - 0.5) * (R.v.W / R.v.s), y: 18 + rnd(R.cosmo) * 10, z: rnd(R.cosmo) * 50, vx: (rnd(R.cosmo) - 0.5) * 4, vy: -rnd(R.cosmo) * 3, vz: 0, t: 0, life: 6, c: colors[k % colors.length], r: rnd(R.cosmo) });
+  for (let k = 0; k < n; k++) R.fx.parts.push({ kind: 'conf', x: R.v.camX + (rnd(R.cosmo) - 0.5) * (R.v.W / R.v.s), y: n > 100 ? 3 + rnd(R.cosmo) * 27 : 18 + rnd(R.cosmo) * 10, z: rnd(R.cosmo) * 50, vx: (rnd(R.cosmo) - 0.5) * 4, vy: -rnd(R.cosmo) * 3, vz: 0, t: 0, life: 6, c: colors[k % colors.length], r: rnd(R.cosmo) });
 }
 export function fxIdle() { return R.fx.pops.length === 0 && R.fx.parts.length === 0; }
 
@@ -68,7 +68,8 @@ function stepFx(dt) {
   f.pops = f.pops.filter((p) => (p.t += dt) < 1.3);
   f.parts = f.parts.filter((p) => {
     p.t += dt;
-    if (p.kind === 'conf') { p.vy -= 6 * dt; p.vx += Math.sin(p.t * 4 + p.r * 9) * dt * 3; p.y += p.vy * dt; p.x += p.vx * dt; return p.t < p.life && p.y > 0; }
+    if (p.kind === 'conf') { p.vy = Math.max(p.vy - 6 * dt, -4.5 - 2 * p.r); // (paper flutters down, it does not drop)
+      p.vx += Math.sin(p.t * 4 + p.r * 9) * dt * 3; p.y += p.vy * dt; p.x += p.vx * dt; return p.t < p.life && p.y > 0; }
     if (p.kind === 'steam') { p.y += (2 + p.r * 2) * dt; p.x += Math.sin(p.t * 3 + p.r * 6) * dt; return p.t < p.life; }
     p.vy -= 32 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     if (p.y < 0) { p.y = 0; p.vy *= -0.4; p.vx *= 0.7; }
@@ -89,7 +90,7 @@ export function draw(scene) {
     R.snap = false;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, v.W, v.H);
-    vignette(c, v, scene.venue.kind === 'arena' ? 0.62 : 0.45);
+    if (!(G3.post && G3.post.ink)) vignette(c, v, scene.venue.kind === 'arena' ? 0.62 : 0.45); // the ink look grades its own
     drawHud(c, v, G3.P, scene);
     return;
   }
@@ -171,11 +172,12 @@ function P2(x, z, y = 0) { const v = R.v; _p2.X = sx(v, x); _p2.Y = sy(v, z, y);
 function drawHud(c, v, P, scene) {
   if (is3d() && !v.portrait) ballHalo(c, P, scene.ball); // landscape only: there the crowd is what sits behind the ball's arc
   R.youBox = null;
-  for (const it of scene.players || []) if (it.user) chevron(c, v, P, it);
+  const close = is3d() && G3.camOverride && !G3.camOverride.attract; // (a close-up marks you only if you are in it)
+  for (const it of scene.players || []) if (it.user && !close) chevron(c, v, P, it);
   if (scene.passTo) passMark(c, v, P, scene.passTo);
   for (const p of R.fx.parts) {
     const q = P(p.x, p.z, p.y), X = q.X, Y = q.Y, s = q.s;
-    if (p.kind === 'conf') { c.fillStyle = p.c; c.save(); c.translate(X, Y); c.rotate(p.t * 5 + p.r * 6); c.fillRect(-3, -1.5, 6, 3); c.restore(); }
+    if (p.kind === 'conf') { c.fillStyle = p.c; c.save(); c.translate(X, Y); c.rotate(p.t * 5 + p.r * 6); c.fillRect(-5, -3, 10, 6); c.restore(); }
     else if (p.kind === 'steam') {
       if (is3d()) continue; // in 3D the rim flash and the cloth net carry the make; flat puffs read as ghost discs
       c.fillStyle = `rgba(255,255,255,${0.16 * (1 - p.t / p.life)})`; c.beginPath(); c.arc(X + Math.cos(p.r * 9) * s * 0.8, Y - p.t * s, s * (0.3 + p.t * 0.6), 0, TAU); c.fill(); }
@@ -186,23 +188,25 @@ function drawHud(c, v, P, scene) {
     if (v.portrait && /^\+\d/.test(p.text)) continue; // phones: the score bug and the card say it; a +3 would sit on the board
     const q = P(p.x, p.z, p.y);
     if (q.X < 0 || q.X > v.W || q.Y < 0 || q.Y > v.H || q.vis === false) continue; // its rim or player is off screen
-    const Y = clamp(q.Y - p.t * q.s * 2.2, 40, v.H - 30);
     const size = T(clamp(q.s * (p.big ? 1.6 : 1.05), p.big ? 26 : 17, p.big ? 54 : 34));
+    const Y = clamp(q.Y - p.t * q.s * 2.2, Math.max(40, (R.clearTop || 0) + size * 0.72 + 6), v.H - 30);
     c.font = `400 ${Math.round(size * 1.25)}px "Bebas Neue", "Arial Black", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.globalAlpha = Math.min(1, 2.2 - p.t * 1.7);
     const w = c.measureText(p.text).width, half = w / 2 + size * 0.4 + 4;
-    const X = clamp(q.X, Math.max(70, half), Math.max(70, v.W - Math.max(70, half))); // the plate stays on the screen at the larger sizes too
+    const X = clamp(q.X, Math.max(70, half), Math.max(70, v.W - Math.max(70, half + (v.portrait && is3d() ? (Y < 76 ? 122 : 0) : Y < 130 ? 66 : 0)))); // the plate stays on the screen at the larger sizes too
     // a solid plate behind every callout so it reads on any floor
-    c.fillStyle = 'rgba(14,12,22,0.82)';
-    c.beginPath(); c.roundRect(X - w / 2 - size * 0.4, Y - size * 0.66, w + size * 0.8, size * 1.3, size * 0.3); c.fill();
-    c.fillStyle = p.color; c.fillText(p.text, X, Y + 1);
+    // cut on the slant, with the callout's colour as its hard shadow; it lands a size up
+    const kick = R.reduced ? 1 : 1 + 0.35 * Math.max(0, 1 - p.t / 0.1), W = w + size * 0.9, H = size * 1.24;
+    c.save(); c.translate(X, Y); c.transform(kick, 0, -0.16 * kick, kick, 0, 0);
+    c.fillStyle = p.color; c.fillRect(-W / 2 + 4, -H / 2 + 4, W, H);
+    c.fillStyle = '#0F0B16'; c.fillRect(-W / 2, -H / 2, W, H);
+    c.fillStyle = p.color; c.fillText(p.text, 0, size * 0.08); c.restore();
     c.globalAlpha = 1;
   }
   R.meterBox = null;
-  if (scene.meter) drawMeter(c, v, P, scene.meter);
+  if (scene.meter) drawMeter(c, v, P, scene.meter, scene); else R.gradeAt = null;
   if (scene.ftMeter) drawFTMeter(c, v, P, scene.ftMeter);
-  if (scene.offscreen) offscreenArrow(c, v, P, scene.offscreen);
-  if (scene.letterbox) { const h = Math.round(v.H * 0.07); c.fillStyle = '#000'; c.fillRect(0, 0, v.W, h); c.fillRect(0, v.H - h, v.W, h); }
+  if (scene.offscreen && !(is3d() && G3.camOverride)) offscreenArrow(c, v, P, scene.offscreen);
   if (scene.banner) banner(c, v, scene.banner);
   R.slamBox = null;
   // a cinematic close camera (replays, close-ups) carries the moment itself: no card over the ball
@@ -223,7 +227,8 @@ function ballHalo(c, P, b) {
 // big-play callout: a slanted plate in the scoring team's color with speed streaks; slides in, holds, fades
 function slamCallout(c, v, P, scene) {
   const s = scene.slam;
-  const t = s.t, inT = Math.min(1, t / 0.14), out = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+  const t = s.t, inT = Math.min(1, 0.8 + t / 0.7), // (the ink card lands at once: the clock stands still on the hit, and a half-faded card could not be read over the panel)
+    out = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
   const size = Math.round(clamp(v.W * 0.085, 40, 92) * ((s.ref || s).scale || 1));
   let hPx = size * 1.15 + 12 + size * 0.5, wPx = Math.min(v.W - 16, size * 5.4);
   // the slot is chosen once, when the card appears, and kept: clear of the rim it went through, the ball and
@@ -232,6 +237,7 @@ function slamCallout(c, v, P, scene) {
   if (!ref.slot) {
     const pad = v.portrait ? 40 : 24, keep = [];
     if (s.side != null) { const r = P(COURT.rimX[s.side], COURT.rimZ, COURT.rimY); keep.push({ x: r.X - 4 * r.s, y: r.Y - 9 * r.s, w: 8 * r.s, h: 15 * r.s, wt: 4 }); } // the rim, the board and the +3 above it
+    keep.push(v.portrait && is3d() ? { x: v.W - 134, y: 0, w: 134, h: 72, wt: 5 } : { x: v.W - 78, y: 0, w: 78, h: 124, wt: 5 }); // the pause and sound buttons
     if (scene.ball) { const b = P(scene.ball.x, scene.ball.z, Math.max(0.4, scene.ball.y)); keep.push({ x: b.X - 2 * b.s - pad, y: b.Y - 2 * b.s - pad, w: 4 * b.s + 2 * pad, h: 4 * b.s + 2 * pad, wt: 4 }); }
     // every player where they are and where they'll be in 0.7 s (play restarts under the card after a make)
     for (const it of scene.players || []) for (const ahead of [0, 0.35, 0.7]) {
@@ -259,7 +265,7 @@ function slamCallout(c, v, P, scene) {
   const room = Math.max(0, v.W - 6 - (cx + wPx / 2));
   const slide = R.reduced ? 0 : Math.min((1 - inT) * v.W * 0.4, room);
   c.save();
-  c.globalAlpha = Math.max(0, out) * (s.fade ?? 1) * Math.min(1, 0.25 + inT);
+  c.globalAlpha = Math.max(0, out) * (s.fade ?? 1);
   c.translate(cx + slide, y);
   c.font = `400 ${size}px "Bebas Neue", "Arial Black", Impact, sans-serif`;
   const w = c.measureText(s.text).width + size * 1.2, h = size * 1.15;
@@ -316,7 +322,7 @@ function ring(c, v, it) {
 }
 function chevron(c, v, P, it) {
   const q = P(it.pl.x, it.pl.z, (it.pl.y || 0) + it.r.height / 12 + 0.7);
-  const s = clamp(q.s, 14, 24), X = q.X, top = is3d() && v.W >= 760 ? Math.max(q.Y, 96 + s) : q.Y; // clear of the floating score bug
+  const s = clamp(q.s, 14, 24), X = clamp(q.X, 20, v.W - 20), top = is3d() && v.W >= 760 ? Math.max(q.Y, 96 + s) : q.Y; // clear of the floating score bug
   c.fillStyle = '#FFD84D'; c.strokeStyle = '#14121F'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(X - s * 0.5, top - s * 0.55); c.lineTo(X + s * 0.5, top - s * 0.55); c.lineTo(X, top); c.closePath(); c.fill(); c.stroke();
   const fs = T(clamp(s * 0.6, 11, 18));
@@ -403,11 +409,25 @@ function drawBall(c, v, b) {
 }
 
 // Shot meter: a vertical bar beside the shooter. Marker shape + text label, not color alone.
-function drawMeter(c, v, P, mt) {
+// Where the grade of a shot goes: beside the shooter, over his head or on his other side, whichever covers the fewest
+// players. Chosen when it appears and kept, so it never hops about.
+function gradePlace(v, P, mt, scene, X, Y) {
+  const g = R.gradeAt; if (g && g.txt === mt.label) return g;
+  const sz = clamp(v.s * 1.15, 24, 38), w = sz * (mt.tag === 'CONTESTED' ? 2.5 : 1.9), h = sz * 2.1, q = P(mt.x, mt.z, mt.y + mt.h + 0.4);
+  const boxes = (scene.players || []).map((it) => { const f = P(it.pl.x, it.pl.z, it.pl.y || 0), t = P(it.pl.x, it.pl.z, (it.pl.y || 0) + it.r.height / 12), k = Math.abs(f.Y - t.Y); return { x: f.X - k * 0.25, y: t.Y, w: k * 0.5, h: k }; });
+  let best = null;
+  for (const [x, y] of [[X, Y], [q.X + q.s * 1.4, q.Y - h * 0.9], [q.X - w - Math.max(q.s * 1.4, 26), Y], [q.X - w - q.s * 1.4, q.Y - h * 0.9], [q.X - w / 2, q.Y - h - 34]]) {
+    const cx = clamp(x, 10, v.W - w - 10), cy = clamp(y, 20 + sz * 0.6, v.H - h);
+    const cost = boxes.reduce((n, b) => n + Math.max(0, Math.min(cx + w, b.x + b.w) - Math.max(cx - 6, b.x)) * Math.max(0, Math.min(cy + h - sz * 0.6, b.y + b.h) - Math.max(cy - sz * 0.6, b.y)), 0);
+    if (!best || cost < best.cost - 40) best = { x: cx, y: cy, cost, txt: mt.label };
+  }
+  return (R.gradeAt = best);
+}
+function drawMeter(c, v, P, mt, scene) {
   const q = P(mt.x, mt.z, mt.y + mt.h + 0.4);
   const h = clamp(q.s * 6.2, 150, 210), w = clamp(q.s * 1.5, 34, 46); // a bar to hit, not a sliver (S1-02; was 110 to 170 by 22 to 32)
   const X = clamp(q.X + Math.max(q.s * 1.4, 26), 8, v.W - w - 120), top = clamp(q.Y - h * 0.25, 12, v.H - h - 12);
-  if (!mt.v && mt.label) { label(c, X, top + h * 0.35, mt.label, v, 'left'); if (mt.tag) tagLabel(c, X, top + h * 0.35, mt.tag, v); return; } // after release: the grade, and whether the shot was open
+  if (!mt.v && mt.label) { const at = gradePlace(v, P, mt, scene, X, top + h * 0.35); label(c, at.x, at.y, mt.label, v, 'left'); if (mt.tag) tagLabel(c, at.x, at.y, mt.tag, v); return; } // after release: the grade, and whether the shot was open
   R.meterBox = { x: Math.round(X), y: Math.round(top), w: Math.round(w), h: Math.round(h) }; // for the tests
   c.fillStyle = 'rgba(20,18,31,0.88)'; c.beginPath(); c.roundRect(X - 3, top - 3, w + 6, h + 6, 5); c.fill();
   c.strokeStyle = '#FFF6E0'; c.lineWidth = 1.5; c.stroke();

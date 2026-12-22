@@ -9,7 +9,12 @@ history only; no logos are reproduced and nothing implies endorsement. School ro
 
 ## Play
 
-Open `index.html` in a browser, or serve the folder (`python -m http.server 8765`) and open http://127.0.0.1:8765/.
+Serve the folder (`python -m http.server 8765`) and open http://127.0.0.1:8765/. Opening `index.html` straight from disk works too,
+but shows plainer stand-in players and gyms: browsers do not let a page opened that way stream the detailed art in `assets/hq/`.
+
+The 3D court is drawn like a comic (the "ink look": `src/js/gl/look.js`, `ink-material.js`, `grade.js`, `impact3d.js` and
+`src/styles/ink.css`). `?gl=0`, or Graphics in Settings, gives the classic 2D court. How it was designed is in `VISUAL-PLAN.md`,
+and how it turned out is in `VISUAL-REPORT.md`.
 
 ## Develop
 

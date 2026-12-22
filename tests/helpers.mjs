@@ -83,6 +83,17 @@ import path from 'node:path';
 // "Graphics: 3D gym" through saved settings: the harness's software GL would otherwise keep the 2D court.
 export const FORCE_3D = () => { try { localStorage.setItem('hsg-hoops-v1', JSON.stringify({ v: 1, settings: { graphics: '3d' } })); } catch (e) { /* storage blocked */ } };
 
+// every test shares one browser: on a machine without a graphics card, frames a test leaves queued would hold up the next page
+export const drain = (t) => t.page.evaluate(() => { const r = window.__G3 && window.__G3.renderer; if (!r) return; const gl = r.getContext(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); });
+
+// For tests that read where things are drawn, not what the pixels look like: every step still poses, places and frames the scene, but
+// paints nothing (without a graphics card, painting is nearly all of the time). paint(t, true) paints again, for a picture.
+export const paint = (t, on) => t.page.evaluate((on) => {
+  const G3 = window.__G3; if (!G3 || !G3.renderer) return;
+  const place = () => { G3.scene.updateMatrixWorld(); G3.camera.updateMatrixWorld(); }; // what a painted frame leaves for the next one
+  for (const o of [G3.renderer, G3.post]) if (o) { o.paints = o.paints || o.render; o.render = on ? o.paints : place; }
+}, on);
+
 // streamed HQ art settles (or fails, or is off) before a capture: every frame shows the build the player gets
 export async function hqSettled(t) {
   await t.page.waitForFunction(() => { const h = window.__game.getState().gfx.hq; return h && !['off', 'loading'].includes(h.state); }, null, { timeout: 60000 });
@@ -133,7 +144,8 @@ export function frameMetaInPage() {
   out.ball = { x: bc.x, y: bc.y, r: Math.max(1, Math.abs(bt.y - bc.y)), state: b.state, on: on(bc) };
   out.rims = [P(5.25, 25, 10), P(88.75, 25, 10)].map((q) => ({ x: q.x, y: q.y, on: on(q) }));
   out.players = m.players.map((p) => {
-    const f = P(p.x, p.z, p.y), h = P(p.x, p.z, p.y + 6.2);
+    const pm = window.__G3 && window.__G3.players.get(p.i), at = pm && pm.root.visible ? pm.root.position : null; // where the player is drawn (a dunker is held in front of the rim)
+    const px = at ? at.x + 47 : p.x, pz = at ? at.z + 25 : p.z, f = P(px, pz, p.y), h = P(px, pz, p.y + 6.2);
     return { i: p.i, t: p.t, x: f.x, foot: f.y, head: h.y, px: Math.abs(f.y - h.y), on: on(f) || on(h), holder: b.holder === p.i };
   });
   const near = (x, z) => out.players.some((p) => p.on && Math.hypot(p.x - x, (p.foot + p.head) / 2 - z) < Math.max(18, p.px * 0.7));

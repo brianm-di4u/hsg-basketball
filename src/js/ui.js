@@ -266,7 +266,7 @@ export function championScreen(st) {
     <div class="pennant" aria-hidden="true"><span>STATE</span><span>CHAMPS</span></div>
     ${crest(t, 96)}
     <h2>State champions!</h2>
-    <p class="big">${esc(t.short)} ${esc(t.mascot)} · ${progLabel(S.program)} · Class ${esc(S.cls)}</p>
+    <p class="big">${esc(t.short)} ${esc(t.mascot)} · ${progLabel(S.program)} · <span class="nb">Class ${esc(S.cls)}</span></p>
     <p>Won the state final at ${esc(FINALS.name)}, ${esc(FINALS.city)}. Season record ${S.w}-${S.l}.</p>
     <p class="fine">Your season is a game result, not a real title. A banner has been added to your Trophy Room.</p>
     <div class="row end">${btn('trophies', 'Trophy Room')}${btn('hub', 'Continue', { cls: 'primary' })}</div>
@@ -548,6 +548,7 @@ export function settingsScreen(st, saving) {
     ${lookSeg('setBall', BALLS, s.ball, 'Ball', 'ball', st.save.unlocks || {})}
     ${lookSeg('setFloor', FLOORS, s.floor, 'Court finish', 'floor', st.save.unlocks || {})}
     ${seg('setMotion', [['auto', 'Follow system'], ['on', 'Reduce'], ['off', 'Full']], s.motion, 'Reduced motion')}
+    ${seg('setFlash', [[0, 'Off'], [1, 'On']], s.lessFlash ? 1 : 0, 'Reduce flashing')}
     ${seg('setText', [[100, '100%'], [115, '115%'], [130, '130%']], s.text, 'Text size')}
     ${seg('setTheme', [['auto', 'Default (night)'], ['light', 'Day'], ['dark', 'Night']], s.theme, 'Menu theme')}
     ${diffSeg(s.difficulty)}

@@ -1,4 +1,5 @@
 // Frame composition: camera, cached floor and venue layers, depth-sorted players, hoops, ball, effects, meters.
+import { inkOn } from './gl/look.js';
 import { COURT, makeView, sx, sy, clampCam } from './court.js';
 import { buildFloor, buildBackdrop, drawPlayer, ARENA_FLOOR } from './art.js';
 import { rnd, clamp, shade } from './util.js';
@@ -193,9 +194,17 @@ function drawHud(c, v, P, scene) {
     const w = c.measureText(p.text).width, half = w / 2 + size * 0.4 + 4;
     const X = clamp(q.X, Math.max(70, half), Math.max(70, v.W - Math.max(70, half))); // the plate stays on the screen at the larger sizes too
     // a solid plate behind every callout so it reads on any floor
-    c.fillStyle = 'rgba(14,12,22,0.82)';
-    c.beginPath(); c.roundRect(X - w / 2 - size * 0.4, Y - size * 0.66, w + size * 0.8, size * 1.3, size * 0.3); c.fill();
-    c.fillStyle = p.color; c.fillText(p.text, X, Y + 1);
+    if (inkOn()) { // cut on the slant, with the callout's colour as its hard shadow; it lands a size up
+      const kick = R.reduced ? 1 : 1 + 0.35 * Math.max(0, 1 - p.t / 0.1), W = w + size * 0.9, H = size * 1.24;
+      c.save(); c.translate(X, Y); c.transform(kick, 0, -0.16 * kick, kick, 0, 0);
+      c.fillStyle = p.color; c.fillRect(-W / 2 + 4, -H / 2 + 4, W, H);
+      c.fillStyle = '#0F0B16'; c.fillRect(-W / 2, -H / 2, W, H);
+      c.fillStyle = p.color; c.fillText(p.text, 0, size * 0.08); c.restore();
+    } else {
+      c.fillStyle = 'rgba(14,12,22,0.82)';
+      c.beginPath(); c.roundRect(X - w / 2 - size * 0.4, Y - size * 0.66, w + size * 0.8, size * 1.3, size * 0.3); c.fill();
+      c.fillStyle = p.color; c.fillText(p.text, X, Y + 1);
+    }
     c.globalAlpha = 1;
   }
   R.meterBox = null;

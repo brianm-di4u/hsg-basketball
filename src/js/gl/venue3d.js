@@ -12,7 +12,7 @@ import { netGeometry, makeNetSim } from './net3d.js';
 import { GLOW } from './post.js';
 import { addShell } from './venue-hq.js';
 import { LOOK, inkOn } from './look.js';
-import { inkify, INK_BRUSH } from './ink-material.js';
+import { inkify, inkHullMaterial, inkLines, hullGeometry, INK_BRUSH } from './ink-material.js';
 // emitters are brighter than white so the bloom pass picks them out (and only them)
 const glow = (k = 1) => new THREE.Color(GLOW * k, GLOW * k, GLOW * k);
 
@@ -68,7 +68,7 @@ function markings(home, arena, px) {
   }
   c.restore();
   // lines
-  c.strokeStyle = arena ? '#F4F1EA' : '#FAF7F0'; c.lineWidth = Math.max(2, px * 0.17);
+  c.strokeStyle = arena ? '#F4F1EA' : '#FAF7F0'; c.lineWidth = Math.max(2, px * (inkOn() ? 0.21 : 0.17));
   c.strokeRect(X(0), Z(0), COURT.L * px, COURT.W * px);
   c.beginPath(); c.moveTo(X(HL), Z(0)); c.lineTo(X(HL), Z(COURT.W)); c.stroke();
   c.beginPath(); c.arc(X(HL), Z(HW), COURT.centerR * px, 0, TAU); c.stroke();
@@ -145,7 +145,9 @@ function makeFloor(home, arena, opts) {
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshPhysicalMaterial({ map: markTex, roughness: 0.62, metalness: 0, clearcoat: 0.75, clearcoatRoughness: 0.16, envMapIntensity: arena ? 0.7 : 0.6 });
   // tLM/uLM: the HQ venue's baked floor light (venue-hq.js), applied as a multiplier; off (uLM 0) on the lite floor
-  const u = { tWood: { value: wood }, uWoodTint: { value: arena ? C('#F0E4D4') : C('#F7EEE2') }, tLM: { value: whiteTex() }, uLM: { value: 0 } };
+  const u = { tWood: { value: wood }, uWoodTint: { value: arena ? C('#F0E4D4') : C('#F7EEE2') }, tLM: { value: whiteTex() }, uLM: { value: 0 },
+    // the players' reflections in the varnish (ink look, high tier): where they stand, how high they are, what they wear
+    uMirN: { value: 0 }, uMir: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uMirA: { value: Array.from({ length: 12 }, () => new THREE.Color()) }, uMirB: { value: Array.from({ length: 12 }, () => new THREE.Color()) } };
   mat.userData.u = u;
   u.baseTint = u.uWoodTint.value.clone(); // the court finish (career.js) multiplies this
   mat.onBeforeCompile = (sh) => {
@@ -188,7 +190,7 @@ function inkFloor(mat) {
     Object.assign(sh.uniforms, LOOK.u);
     const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap\[ i \][^;]*?\) : 1\.0;/, (s) => `inkHard( ${s.slice(0, -' : 1.0;'.length)} ) : 1.0;`);
     sh.uniforms.uFloorGain = { value: LOOK.preset.floorGain };
-    sh.fragmentShader = `uniform float uFloorGain; float inkShadow = 1.0; uniform float uInkTime, uInkSteam; uniform vec3 uInkSteamC, uInkShade;
+    sh.fragmentShader = `uniform int uMirN; uniform vec4 uMir[12]; uniform vec3 uMirA[12], uMirB[12]; uniform float uFloorGain; float inkShadow = 1.0; uniform float uInkTime, uInkSteam; uniform vec3 uInkSteamC, uInkShade;
       float inkHard(float s) {
         float w = max(fwidth(s), 0.16), k = smoothstep(0.42 - w, 0.42 + w, s);
         inkShadow = min(inkShadow, k); return k;
@@ -201,7 +203,22 @@ function inkFloor(mat) {
           vec3 px = (inkQ.x - vec3(-30.0, 0.0, 30.0)) / 15.0; float pz = inkQ.y / 20.0;
           float pool = max(exp(-px.x * px.x - pz * pz), max(exp(-px.y * px.y - pz * pz), exp(-px.z * px.z - pz * pz)));
           pool = smoothstep(0.3, 0.52, pool + (inkNoise(vec3(inkQ.x * 0.3, 3.0, inkQ.y * 0.8)) - 0.5) * 0.16);
-          diffuseColor.rgb *= mix(vec3(0.74, 0.66, 0.8), vec3(1.1, 1.07, 1.0), pool); }
+          diffuseColor.rgb *= mix(vec3(0.74, 0.66, 0.8), vec3(1.1, 1.07, 1.0), pool);
+          // wear: scuffs where the game is played, thickest in front of each basket
+          float busy = exp(-pow((abs(inkQ.x) - 32.0) / 15.0, 2.0) - pow(inkQ.y / 15.0, 2.0)) + 0.25;
+          float scuff = smoothstep(0.63, 0.78, inkNoise(vec3(inkQ.x * 2.6, 5.0, inkQ.y * 0.7))) * smoothstep(0.4, 0.7, inkNoise(vec3(inkQ.x * 0.35, 11.0, inkQ.y * 0.35)));
+          diffuseColor.rgb *= 1.0 - 0.13 * scuff * busy;
+          // the varnish mirrors each player: at this spot of floor the eye meets a point y feet up their body
+          for (int i = 0; i < 12; i++) {
+            if (i >= uMirN) break;
+            vec2 c = cameraPosition.xz - uMir[i].xy, r = inkQ - uMir[i].xy; float D = length(c), t; c /= D; t = dot(r, c);
+            if (t < -0.6 || t > 12.0) continue;
+            float y = max(t, 0.0) * cameraPosition.y / max(D - t, 1.0) - uMir[i].z, h = y / uMir[i].w, s = abs(dot(r, vec2(-c.y, c.x)));
+            if (h < 0.0 || h > 1.05) continue;
+            float w = h < 0.5 ? 0.55 : h < 0.82 ? 0.7 : 0.35, soft = 0.3 + 0.55 * h;
+            float a = (1.0 - smoothstep(w - soft, w + soft, s)) * (1.0 - smoothstep(0.45, 0.95, h)) * (0.26 - 0.2 * h);
+            diffuseColor.rgb = mix(diffuseColor.rgb, h < 0.3 ? diffuseColor.rgb * 0.55 : h < 0.52 ? uMirB[i] : uMirA[i], a);
+          } }
         float inkLine = mk.a * smoothstep(0.62, 0.86, min(mk.r, min(mk.g, mk.b)));`)
       .replace('#include <lights_fragment_begin>', lights)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix(uInkShade * 0.95, vec3(1.0), inkShadow) * mix(vec3(1.0), vec3(0.34, 0.31, 0.6), uInkSteam);')
@@ -265,6 +282,11 @@ function makeHoop(side, padColor, capColor) {
   net.material.map.repeat.set(3, 1.4);
   net.position.set(rimX, COURT.rimY, 0); net.userData.dyn = true; net.frustumCulled = false; g.add(net);
   const netSim = makeNetSim(net);
+  if (inkOn()) { // ink on the stand, the board's frame and the ring; the glass and net stay clean
+    g.add(inkLines(g));
+    rim.add(new THREE.Mesh(rim.geometry, inkHullMaterial({ key: 'prop', px: [1.2, 3] })));
+    rim.children[0].userData.dyn = true;
+  }
   reflect(g);
   // materials that fade when this hoop stands between the portrait camera and the play
   const fade = [];
@@ -455,6 +477,7 @@ function scorerTable(len, home, away, arena) {
   const body = new THREE.Mesh(new THREE.BoxGeometry(len, 2.5, 2.2), [dark, dark, top, dark, front, dark]);
   body.position.set(0, 1.25, -(HW + 4.8)); body.castShadow = true;
   g.add(body);
+  if (inkOn()) g.add(inkLines(g));
   return g;
 }
 const chairGeo = (() => {
@@ -489,6 +512,10 @@ function chairRow(team, side, n) {
   const m = new THREE.Matrix4();
   for (let k = 0; k < n; k++) { m.makeTranslation(side * (15 + k * 2.0), 0, -(HW + 5.6)); mesh.setMatrixAt(k, m); }
   mesh.castShadow = true;
+  if (inkOn()) {
+    const line = new THREE.InstancedMesh(hullGeometry(chairGeo()), inkHullMaterial({ key: 'prop', px: [1.1, 2.6] }), n);
+    line.instanceMatrix = mesh.instanceMatrix; line.userData.dyn = true; line.frustumCulled = false; mesh.add(line);
+  }
   return mesh;
 }
 
@@ -745,7 +772,13 @@ export function buildVenue(v, opts) {
   for (const s of [-1, 1]) {
     const team = s < 0 ? home : away, ti = s < 0 ? 0 : 1;
     const jc = CL(team.colors.primary), sc2 = CL(contrast(team.colors.primary, '#111111') < 2.2 ? team.colors.secondary : team.colors.primary);
-    for (let k = 1; k <= 6; k++) bench.push({ f: [s * (15 + k * 2.0), 0, -(HW + 5.6), 0], k: 3, team: ti, shirt: jc, pants: sc2, style: [0, 0, rng() < 0.5 ? 0 : 2, 1], row: 0 });
+    for (let k = 1; k <= 6; k++) {
+      const hair = rng() < 0.5 ? 0 : 2;
+      // (ink) no two neighbours alike: jerseys, long-sleeved warm-ups and full sweats, in the team's two colours
+      const w = inkOn() ? (k + ti) % 3 : 0;
+      bench.push({ f: [s * (15 + k * 2.0), 0, -(HW + 5.6), inkOn() ? (((k * 7) % 5) - 2) * 0.13 : 0], k: 3, team: ti, shirt: w === 2 ? sc2 : jc, pants: w === 2 ? jc : sc2,
+        style: [w ? 2 : 0, w === 2 ? 1 : 0, inkOn() ? [0, 2, 0, 1, 0, 3][(k * 5 + ti) % 6] : hair, 1], pat: w === 1 ? 1 : w === 2 ? 3 : 0, row: 0 });
+    }
     bench.push({ f: [s * 15, 0, -(HW + 5.6), 0], k: 3, team: ti, shirt: CL('#2B2F3A'), pants: CL('#1C1D22'), style: [1, 1, 2, 0], row: 0 });
     bench.push({ f: [s * 12.6, 0, -(HW + 3.6), 0.25 * s], k: 4, team: ti, shirt: jc, pants: CL(rng() < 0.5 ? '#8C7A5C' : '#1C1D22'), style: [1, 1, rng() < 0.5 ? 0 : 2, 0], row: 0 });
   }

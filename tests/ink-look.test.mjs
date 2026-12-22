@@ -80,6 +80,54 @@ export const tests = [
       await G(t, () => window.__game.act('gfx', {}, 'high'));
       const seen = await G(t, () => { const g = window.__game, out = []; g.act('hit', 0); for (let k = 0; k < 6; k++) { out.push(g.getState().gfx.look.hit); g.step(1); } return out.filter(Boolean).length; });
       t.equal(seen, 0, 'no hit effect is drawn');
+      const n = await G(t, () => { const g = window.__game; g.act('event', { k: 'steal', i: 1 }, { k: 'block', i: 6 }); const i = g.getState().gfx.look.impact; return i ? i.count + i.shards : 0; });
+      t.equal(n, 0, 'no ring, shards or camera push');
+    },
+  },
+  {
+    name: 'INK-05: dunks, blocks, steals, threes, and-ones and buzzer-beaters each draw their own moment, and plain baskets none',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      await G(t, () => window.__game.act('gfx', {}, 'high'));
+      const r = await G(t, () => {
+        const g = window.__game, out = {}, one = (name, ...ev) => { const a = g.act('event', ...ev), h = g.getState().gfx.look.hit; out[name] = [a.last, a.count, !!(h && h.panel)]; g.step(60); };
+        one('two', { k: 'score', t: 0, pts: 2, i: 2 }); one('steal', { k: 'steal', i: 1 }); one('block', { k: 'block', i: 6 }); one('andone', { k: 'andone', i: 3 });
+        one('three', { k: 'score', t: 0, pts: 3, i: 2 }); one('dunk', { k: 'score', t: 0, pts: 2, i: 2 }, { k: 'swish', t: 0, type: 'dunk' });
+        return out;
+      });
+      t.equal(JSON.stringify(r.two), JSON.stringify([null, 0, false]), 'a plain basket draws nothing extra');
+      let n = 0;
+      for (const k of ['steal', 'block', 'andone', 'three', 'dunk']) { n++; t.equal(r[k][0], k, `${k}: its own moment`); t.equal(r[k][1], n, `${k}: once`); }
+      t.expect(r.block[2] && !r.steal[2] && !r.three[2], 'the comic panel is kept for blocks and dunks');
+    },
+  },
+  {
+    name: 'INK-06: Reduce flashing (Settings) drops the comic panel and keeps the rest, and is saved',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await t.game('setState', { settings: { lessFlash: true } });
+      await live(t);
+      await G(t, () => window.__game.act('gfx', {}, 'high'));
+      const r = await G(t, () => { const g = window.__game, out = []; g.act('event', { k: 'block', i: 6 }); for (let k = 0; k < 12; k++) { out.push(g.getState().gfx.look.hit); g.step(1); } return { panel: out.filter((h) => h && h.panel).length, lines: out.filter((h) => h && h.lines > 0).length, on: g.getState().settings.lessFlash }; });
+      t.equal(r.panel, 0, 'no panel'); t.expect(r.lines > 5, `focus lines stay (${r.lines} frames)`); t.equal(r.on, true, 'the setting holds');
+    },
+  },
+  {
+    name: 'INK-07: Full Steam comes on for a run and a close last minute, and goes off again',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      const s = (o) => G(t, ([o]) => window.__game.act('situation', o), o);
+      t.equal(await s({ q: 2, t: 90, score: [10, 9], run: { team: 0, pts: 4 } }), -1, 'ordinary play');
+      t.equal(await s({ run: { team: 1, pts: 8 } }), 1, 'an 8-0 run lights up in that team\'s colour');
+      t.equal(await s({ run: { team: 0, pts: 2 } }), -1, 'the other team ends the run');
+      t.equal(await s({ q: 4, t: 40, score: [50, 47] }), 0, 'the last minute of a close game');
+      t.equal(await s({ q: 4, t: 40, score: [60, 47] }), -1, 'not in a blowout');
+      t.equal(await s({ q: 3, t: 40, score: [50, 47] }), -1, 'nor in the third quarter');
     },
   },
 ];

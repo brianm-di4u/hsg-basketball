@@ -8,7 +8,7 @@
 import { LOOK, INK } from './look.js';
 
 export const INK_PARS = `
-uniform float uInkTime, uInkPx, uInkProj, uInkDots, uInkSteam;
+uniform float uInkTime, uInkPx, uInkProj, uInkDots, uInkSteam, uInkCrowd;
 uniform vec3 uInkKey, uInkKeyC, uInkShade, uInkFill, uInkBounce, uInkEnvRim, uInkSteamC, uInkDusk;
 float inkLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // distance from the nearest dot's centre on a screen turned 45 degrees: 0 in the middle, 1 at the cell's corner
@@ -78,6 +78,7 @@ export function inkify(mat, o = {}) {
 
 // The outline: the same mesh, turned inside out and pushed out along its normals by a width held in pixels.
 // width: feet; px: [least, most] pixels at 900 lines. o.vert/o.frag: a paint shader whose cut the outline must share.
+// o.thin: a GLSL factor on the width, 0 where a fold would show the line. o.normal: the GLSL normal o.vert leaves behind, if not the mesh's own; o.near: leave out anything closer than this.
 export function inkHullMaterial(o = {}) {
   const mat = new THREE.MeshBasicMaterial({ color: o.color || INK, side: THREE.BackSide, fog: false });
   const px = o.px || [1.75, 4.6], width = o.width || 0.045;
@@ -91,7 +92,7 @@ export function inkHullMaterial(o = {}) {
         #ifdef USE_SKINNING
           vec3 hullN = objectNormal;
         #else
-          vec3 hullN = normal;
+          vec3 hullN = ${o.normal || 'normal'};
         #endif
         vec4 mvPosition = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -99,12 +100,36 @@ export function inkHullMaterial(o = {}) {
         #endif
         mvPosition = modelViewMatrix * mvPosition;
         float ftPerPx = -mvPosition.z * uInkPx / uInkProj;
-        mvPosition.xyz += normalize(normalMatrix * hullN) * clamp(uHullW, uHullPx.x * ftPerPx, uHullPx.y * ftPerPx);
-        gl_Position = projectionMatrix * mvPosition;`);
+        mvPosition.xyz += normalize(normalMatrix * hullN) * clamp(uHullW, uHullPx.x * ftPerPx, uHullPx.y * ftPerPx)${o.thin ? ` * (${o.thin})` : ''};
+        gl_Position = projectionMatrix * mvPosition;${o.near ? `
+        if (length(mvPosition.xyz) < ${o.near.toFixed(1)}) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);` : ''}`);
     if (o.frag) sh.fragmentShader = o.frag + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n kitCut = false; kitColor(vRest); if (kitCut) discard;');
   };
   mat.customProgramCacheKey = () => 'hull|' + (o.key || '');
   return mat;
+}
+
+// Boxes have a normal per face, so their outline would come apart at the corners: give every corner one shared normal.
+export function hullGeometry(src, matrix) {
+  const g = new THREE.BufferGeometry(), P = src.attributes.position.clone(), sum = new Map(), n = P.count, N = new Float32Array(n * 3);
+  g.setAttribute('position', P); g.setAttribute('normal', src.attributes.normal.clone());
+  g.setIndex(src.index ? [...src.index.array] : [...Array(n).keys()]);
+  if (matrix) g.applyMatrix4(matrix);
+  const K = g.attributes.normal, key = (i) => `${Math.round(P.getX(i) * 500)},${Math.round(P.getY(i) * 500)},${Math.round(P.getZ(i) * 500)}`;
+  for (let i = 0; i < n; i++) { const k = key(i), v = sum.get(k) || [0, 0, 0]; v[0] += K.getX(i); v[1] += K.getY(i); v[2] += K.getZ(i); sum.set(k, v); }
+  for (let i = 0; i < n; i++) { const v = sum.get(key(i)), l = Math.hypot(...v) || 1; N.set([v[0] / l, v[1] / l, v[2] / l], i * 3); }
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  return g;
+}
+// one outline mesh for a group's still, solid parts (skips glass, instanced and moving pieces)
+export function inkLines(root, o = {}) {
+  root.updateMatrixWorld(true);
+  const list = [];
+  root.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.userData.dyn && m.geometry.attributes.normal && ![].concat(m.material).some((x) => x.isMeshPhysicalMaterial)) list.push(hullGeometry(m.geometry, m.matrixWorld)); });
+  const mesh = new THREE.Mesh(THREE.mergeGeometries(list, false), inkHullMaterial({ key: 'prop', px: [1.3, 3.4], ...o }));
+  for (const g of list) g.dispose();
+  mesh.userData.dyn = true;
+  return mesh;
 }
 
 // Painted scenery: brushed variation over flat colour, for surfaces lit by a baked lightmap (venue-hq.js) or by the court.

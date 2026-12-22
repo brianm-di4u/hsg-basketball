@@ -9,12 +9,34 @@
 // Packages:
 //   venue-gym     the shared home-gym shell (GLB) and its two lightmaps, WebP 2048 for high, 1024 for medium
 //   venue-arena   the state-finals bowl, the same way
-//   players-hq    the MPFB-based player bodies (art-src/blender/players/build_bodies_hq.py), one GLB for both tiers
+//   players-hq    the MPFB-based player bodies (art-src/blender/players/build_bodies_hq.py, then refine_bodies.py):
+//                 players-hq.glb for high, the light players-lite.glb for medium
+//
+//   node tools/build-hq.mjs --only players   repacks that one package and leaves the rest of the manifest alone
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { GAME, hash8, SCHEMA } from './hashed.mjs';
 import { pathToFileURL } from 'node:url';
+
+const args = process.argv.slice(2);
+const playerPackage = (put, art) => {
+  const read = (f) => fs.readFileSync(path.join(art, f));
+  return { prio: 3, tiers: { high: [put('players-hq', '.glb', read('players-hq.glb'))], medium: [put('players-lite', '.glb', read('players-lite.glb'))] } };
+};
+if (args.includes('--only')) {
+  if (args[args.indexOf('--only') + 1] !== 'players') throw new Error('--only takes: players');
+  const dir = path.join(GAME, 'assets', 'hq'), man = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  for (const f of Object.values(man.packages['players-hq'].tiers).flat()) { delete man.files[f]; fs.rmSync(path.join(dir, f), { force: true }); }
+  man.packages['players-hq'] = playerPackage((base, ext, buf) => {
+    const name = `${base}.${hash8(buf)}${ext}`;
+    fs.writeFileSync(path.join(dir, name), buf); man.files[name] = { bytes: buf.length }; console.log(`${name} ${buf.length}`);
+    return name;
+  }, path.join(GAME, 'art-src'));
+  man.build = new Date().toISOString();
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(man, null, 1) + '\n');
+  process.exit(0);
+}
 
 // lightmaps are smooth: lossy WebP keeps them small and decodes everywhere (KTX2 sampled black on ANGLE D3D11)
 const { chromium } = await import(pathToFileURL(path.join(GAME, 'shared/test-harness/node_modules/playwright/index.mjs')).href);
@@ -25,7 +47,6 @@ async function webp(rgba, size, quality) {
   return Buffer.from(b64, 'base64');
 }
 
-const args = process.argv.slice(2);
 const BLENDER = 'C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe';
 const ART = path.join(GAME, 'art-src');
 const HQ = path.join(GAME, 'assets', 'hq');
@@ -77,8 +98,8 @@ for (const kind of ['gym', 'arena']) {
 // ---- players-hq
 {
   if (args.includes('--bake')) execFileSync(BLENDER, ['-b', '--factory-startup', '--python', path.join(ART, 'blender', 'players', 'build_bodies_hq.py')], { stdio: 'inherit' });
-  const glb = put('players-hq', '.glb', fs.readFileSync(path.join(ART, 'players-hq.glb')));
-  packages['players-hq'] = { prio: 3, tiers: { high: [glb], medium: [glb] } };
+  if (args.includes('--bake')) execFileSync(BLENDER, ['-b', path.join(ART, 'blender', 'players', 'players-hq.blend'), '--factory-startup', '--python', path.join(ART, 'blender', 'players', 'refine_bodies.py')], { stdio: 'inherit' });
+  packages['players-hq'] = playerPackage(put, ART);
 }
 
 // ---- crowd: the low-poly fan bodies (art-src/blender/crowd/build_fans.py)

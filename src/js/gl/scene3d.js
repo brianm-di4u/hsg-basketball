@@ -15,6 +15,7 @@ import { CORE } from './build-info.js';
 import { makePost, plainTone } from './post.js';
 import { LOOK, INK, inkOn, readStyle, initLook, usePreset, presetFor, tickLook, rimColor } from './look.js';
 import { inkify } from './ink-material.js';
+import { makeImpact, makeMarks, MOMENTS } from './impact3d.js';
 import { A as ANIM, loadAnims } from './anim-mixer.js';
 import { IK } from './ik.js';
 import { initCrowd3d, crowd3dReady, buildCrowd3d, C3 } from './crowd3d.js';
@@ -210,8 +211,8 @@ export function clampCam3(x) {
 }
 function placeCamera(dt, scene) {
   frameCamera(dt, scene);
-  const h = G3.hitFx, star = h && !scene.reduced && !G3.camOverride && h.t < PANEL_S ? G3.players.get(h.idx) : null;
-  if (!star || G3.noFlash) return;
+  const h = G3.hitFx, star = h && h.sheet && !scene.reduced && !G3.camOverride && h.t < PANEL_S ? G3.players.get(h.idx) : null;
+  if (!star || G3.noFlash) { if (G3.impact && !scene.reduced && !G3.camOverride) G3.impact.camera(G3.camera, dt); return; }
   // the impact panel cuts in low and close on the player, from the side the game camera is on
   const cam = G3.camera, a = star.root.position, b = G3.ball.position, near = Math.hypot(b.x - a.x, b.z - a.z) < 7;
   const cx = near ? a.x * 0.6 + b.x * 0.4 : a.x, cz = near ? a.z * 0.6 + b.z * 0.4 : a.z, cy = Math.max(3.4, near ? a.y * 0.5 + 1.6 + b.y * 0.45 : a.y + 3.4);
@@ -350,9 +351,10 @@ function disposeTree(o) {
   });
 }
 // Rebuild every player on the HQ MPFB bodies (the lite rigs go; the pools refill from the new builds).
+const bodyFile = () => { const p = HQ.packages['players-hq']; return p && (p['players-hq.glb'] || p['players-lite.glb']); };
 function swapPlayersHQ() {
   G3.hqPlayers = true;
-  try { initPlayers(HQ.packages['players-hq']['players-hq.glb'], true); } catch (e) { console.info('[hq] players:', e.message); return; }
+  try { initPlayers(bodyFile(), true); } catch (e) { console.info('[hq] players:', e.message); return; }
   for (const pm of G3.players.values()) G3.scene.remove(pm.root);
   G3.players.clear(); G3.pool = { M: [], F: [] };
 }
@@ -368,12 +370,46 @@ function playerFor(idx, build) {
   return pm;
 }
 
+// A menu's posed player, held at a place on the screen whatever the camera does. pin: x, y = where the top of the head
+// goes (-1 to 1 across and up the frame), k = his height as a share of the frame's, turn = how far he turns from you.
+function pinned(pin, r) {
+  const cam = G3.camera, t = Math.tan(cam.fov * Math.PI / 360), h = r.height / 12, D = h / (2 * pin.k * t);
+  const at = V().set(pin.x * t * D * cam.aspect, pin.y * t * D - h * 1.02, -D).applyMatrix4(cam.matrixWorld);
+  return { at, q: new THREE.Quaternion().setFromRotationMatrix(cam.matrixWorld), turn: pin.turn || 0 };
+}
+// The ring under a player is his school's first colour, so a black-and-gold side never wears the gold that marks you.
+const RINGS = new Map();
+function ringColour(T) { const k = T.colors.primary; if (!RINGS.has(k)) RINGS.set(k, new THREE.Color(k).lerp(new THREE.Color('#ffffff'), 0.12)); return RINGS.get(k); }
+// Bodies the sim lets overlap are drawn a step apart, so a crowd under the rim reads as people (the sim's own
+// positions never change). Eased, and off for anyone in the air: a shot or a block is about contact.
+function keepApart(list, dt) {
+  const off = G3.apart || (G3.apart = new Map());
+  if (!inkOn()) return off;
+  const want = list.map(() => [0, 0]);
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i].pl, b = list[j].pl; if (a.pin || b.pin || (a.y || 0) > 0.3 || (b.y || 0) > 0.3) continue;
+    let dx = b.x - a.x, dz = b.z - a.z; const d = Math.hypot(dx, dz); if (d >= 2.4) continue;
+    if (d < 0.05) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }
+    const p = (2.4 - d) / 2; want[i][0] -= dx * p; want[i][1] -= dz * p; want[j][0] += dx * p; want[j][1] += dz * p;
+  }
+  const e = G3.snap ? 1 : Math.min(1, dt * 7);
+  list.forEach((it, i) => {
+    const id = it.pl.idx ?? 0, c = off.get(id) || [0, 0], w = want[i], L = Math.hypot(...w), k = L > 0.75 ? 0.75 / L : 1;
+    c[0] += (w[0] * k - c[0]) * e; c[1] += (w[1] * k - c[1]) * e;
+    if (Math.abs(c[0]) + Math.abs(c[1]) < 0.004) c[0] = c[1] = 0;
+    off.set(id, c);
+  });
+  return off;
+}
+
 // ---------------------------------------------------------------- frame
 export function draw3d(scene, fx) {
   if (G3.pendingTier) { const t = G3.pendingTier; G3.pendingTier = null; setTier(t); }
   const t0 = performance.now();
   const dt = Math.min(0.5, scene.dt || 0); // a step(n) hook draws once for n ticks; let the camera catch up
   G3.time += dt; G3.frames++;
+  G3.reduced = !!scene.reduced;
+  if (inkOn() && !G3.impact) { G3.impact = makeImpact(G3.scene); G3.marks = makeMarks(G3.scene); }
   const canSwap = !scene.m || scene.m.phase !== 'live' || !!G3.camOverride || !!scene.reduced;
   ensureVenue(scene.venue, canSwap);
   applyLook();
@@ -382,7 +418,7 @@ export function draw3d(scene, fx) {
   if (!crowd3dReady() && HQ.packages.crowd && HQ.packages.crowd['fans.glb']) { try { initCrowd3d(HQ.packages.crowd['fans.glb']); } catch (e) { console.info('[hq] crowd:', e.message); HQ.packages.crowd = null; } }
   if (crowd3dReady() && G3.venue && !G3.venue.crowd3d && canSwap && G3.venue.seats) attachCrowd3d(scene.venue, scene.players);
   if (!ANIM.clips && HQ.packages.anims && HQ.packages.anims['anims.json']) { try { loadAnims(HQ.packages.anims); } catch (e) { console.info('[hq] anims:', e.message); HQ.packages.anims = null; } }
-  if (canSwap && !G3.hqPlayers && HQ.packages['players-hq'] && HQ.packages['players-hq']['players-hq.glb']) swapPlayersHQ();
+  if (canSwap && !G3.hqPlayers && bodyFile()) swapPlayersHQ();
   // the nearest player to the camera sets the bottom of the broadcast frame (no empty wood under the play)
   // (only players inside the frame horizontally count, judged from the last frame's camera)
   let nearZ = -Infinity;
@@ -397,10 +433,10 @@ export function draw3d(scene, fx) {
   // players
   const seen = new Set();
   const ball = scene.ball;
+  const apart = keepApart(scene.players || [], dt);
   let handPos = null, handScale = 0;
   for (const it of scene.players || []) {
-    const pl = it.pl;
-    const idx = pl.idx ?? 0;
+    const idx = it.pl.idx ?? 0, ap = apart.get(idx), pl = ap && (ap[0] || ap[1]) ? { ...it.pl, x: it.pl.x + ap[0], z: it.pl.z + ap[1] } : it.pl;
     const build = it.r.id && String(it.r.id).includes('girls') ? 'F' : 'M';
     const pm = playerFor(idx, build);
     seen.add(idx);
@@ -421,7 +457,7 @@ export function draw3d(scene, fx) {
       // the sim's bounce: ball height = |sin(dp)|; 0 on the floor, 0.5 at the top (in the hand)
       dribblePhase: hasBall && ball.dp != null ? (ball.dp / Math.PI) % 1 : null,
       ballY: ball ? ball.y : 0, ballTop: (it.r.height / 12) * 0.5 + 0.4, rimX: atk,
-      camX: G3.camera.position.x + HL, camZ: G3.camera.position.z + HW,
+      camX: G3.camera.position.x + HL, camZ: G3.camera.position.z + HW, pin: pl.pin ? { ...pinned(pl.pin, it.r), stance: pl.pin.stance, ball: G3.ball } : null,
     };
     // an airborne body near the rim is drawn in front of it (never through the ring or the board); the offset
     // eases in and out so nothing pops
@@ -438,9 +474,10 @@ export function draw3d(scene, fx) {
     const hp = updatePlayer(pm, ctx);
     if (hasBall) { handPos = hp.clone(); handScale = pm.root.scale.x; }
     if (pl.act === 'layup' && pl.stype === 'dunk') G3.dunkHand = { p: hp.clone(), at: G3.time, idx };
-    if (it.user) { G3.userRing.visible = true; G3.userRing.position.x = pl.x - HL; G3.userRing.position.z = pl.z - HW; }
+    if (it.user && !inkOn()) { G3.userRing.visible = true; G3.userRing.position.x = pl.x - HL; G3.userRing.position.z = pl.z - HW; }
   }
-  if (!(scene.players || []).some((it) => it.user)) G3.userRing.visible = false;
+  if (inkOn()) G3.marks.set(!m || G3.camOverride ? [] : (scene.players || []).slice(0, 10).map((it) => { const pm = G3.players.get(it.pl.idx ?? 0), p = pm.root.position; return { x: p.x, z: p.z, head: pm.st.head, colour: ringColour(m.teams[it.pl.t]), you: !!it.user }; }));
+  if (inkOn() || !(scene.players || []).some((it) => it.user)) G3.userRing.visible = false;
   if (G3.refSignal > 0) G3.refSignal -= dt;
   // two officials: the trail on the far sideline behind the ball, the lead on the baseline being attacked
   if (m && ball && m.phase !== 'final' && scene.players && scene.players.length >= 10) {
@@ -456,13 +493,22 @@ export function draw3d(scene, fx) {
       const pm = playerFor(200 + k, 'M');
       seen.add(200 + k);
       dressPlayer(pm, REF_LOOK[k], REF_KIT);
-      pm.root.visible = true;
+      pm.root.visible = true; if (pm.st) pm.st.ref = true;
       // the officials signal a made three
       ref.act = G3.refSignal > 0 ? 'ref3' : 'idle';
       updatePlayer(pm, { pl: ref, r: REF_LOOK[k], dt, snap: G3.snap, hasBall: false, defending: false, chasing: false, faceX: ball.x, faceZ: ball.z, ballX: ball.x, ballZ: ball.z, meterF: 0, released: true, dribbleY: 0, holdBall: false });
     });
   }
   for (const [idx, pm] of G3.players) if (!seen.has(idx)) pm.root.visible = false;
+  if (inkOn()) { // the varnish picks up whoever stands on it (venue3d.js inkFloor)
+    const u = G3.venue.floor.mat.userData.u; let n = 0;
+    if (G3.tier === 'high') for (const pm of G3.players.values()) {
+      if (!pm.root.visible || n >= 12 || pm.st.ref) continue;
+      const p = pm.root.position, k = pm.mat.userData.u;
+      u.uMir.value[n].set(p.x, p.z, p.y, pm.root.scale.x * 1.86); u.uMirA.value[n].copy(k.uJersey.value); u.uMirB.value[n].copy(k.uShorts.value); n++;
+    }
+    u.uMirN.value = n;
+  }
   // a cinematic camera never looks through someone standing at the lens (an official walking into the replay)
   if (G3.camOverride && !G3.camOverride.attract) {
     const f = G3.camOverride.focus, c = G3.camera.position;
@@ -509,7 +555,7 @@ export function draw3d(scene, fx) {
   {
     const mtx = new THREE.Matrix4(); let n = 0;
     const put = (x, z, y, r) => { const k = Math.max(0.35, 1 - y * 0.08); mtx.makeScale(r * k, 1, r * k); mtx.setPosition(x - HL, 0.02, z - HW); G3.blobs.setMatrixAt(n++, mtx); };
-    for (const it of scene.players || []) put(it.pl.x, it.pl.z, it.pl.y || 0, 2.6);
+    for (const it of scene.players || []) { if (it.pl.pin) continue; const ap = apart.get(it.pl.idx ?? 0) || [0, 0], pm = G3.players.get(it.pl.idx ?? 0); put(it.pl.x + ap[0], it.pl.z + ap[1], pm ? Math.max(it.pl.y || 0, pm.root.position.y) : it.pl.y || 0, 2.6); }
     if (ball && B.visible) put(B.position.x + HL, B.position.z + HW, B.position.y, 1.3);
     for (const k of [0, 1]) if (G3.players.get(200 + k) && G3.players.get(200 + k).root.visible) put(G3.refs[k].x, G3.refs[k].z, 0, 2.4);
     G3.blobs.count = n; G3.blobs.instanceMatrix.needsUpdate = true;
@@ -541,6 +587,7 @@ export function draw3d(scene, fx) {
     h.lastNet = st; h.lastRim = rs;
     const bl = ball && B.visible ? [B.position.x - h.rimX, B.position.y - COURT.rimY, B.position.z] : null;
     h.netSim.update(dt, bl);
+    if (G3.noFlash) h.flash = 0;
     h.flash = Math.max(0, h.flash - dt * 6); h.shake = Math.max(0, h.shake - dt * 2.5);
     const rm = h.rim.material; rm.emissive.copy(rm.userData.baseEmissive).lerp(new THREE.Color(3.4, 1.4, 0.5), h.flash);
     h.rim.position.y = h.rimBaseY + Math.sin(G3.time * 42) * h.shake * 0.07;
@@ -602,7 +649,16 @@ export function draw3d(scene, fx) {
 // ---------------------------------------------------------------- the ink look's moments (display only)
 // A dunk or a block: hit(i, k) names the player; the next frames show the comic panel, then focus lines.
 const PANEL_S = 0.12, LINES_S = 0.45;
-export function hit(idx, k = 1) { if (inkOn() && G3.state === 'ready') G3.hitFx = { idx, k, t: -1, seed: (G3.frames * 0.137) % 1 }; }
+export function hit(idx, k = 1, sheet = true) { if (inkOn() && G3.state === 'ready') G3.hitFx = { idx, k, sheet, t: -1, seed: (G3.frames * 0.137) % 1 }; }
+// a big moment by name (impact3d.js MOMENTS): who made it and, for a basket, at which rim (0 left, 1 right)
+export function impact(kind, idx, side = null) {
+  if (!inkOn() || G3.state !== 'ready' || !G3.impact || G3.reduced || G3.camOverride) return;
+  const o = MOMENTS[kind], pm = G3.players.get(idx); if (!o) return;
+  const at = side != null ? { x: COURT.rimX[side] - HL, y: 9.6, z: COURT.rimZ - HW } : pm ? { x: pm.root.position.x, y: pm.root.position.y + 5, z: pm.root.position.z } : null;
+  if (!at) return;
+  G3.impact.fire(kind, at, pm ? pm.mat.userData.u.uRim.value : LOOK.u.uInkEnvRim.value);
+  if (o.lines && idx >= 0) hit(idx, o.lines, o.panel);
+}
 export const lastDunker = () => (G3.dunkHand && G3.time - G3.dunkHand.at < 0.6 ? G3.dunkHand.idx : -1);
 function inkFrame(scene, dt) {
   const buf = G3.renderer.getDrawingBufferSize(G3._buf || (G3._buf = new THREE.Vector2()));
@@ -613,7 +669,8 @@ function inkFrame(scene, dt) {
   const lead = (scene.players || []).find((it) => it.pl.t === (G3.steamTeam || 0));
   if (lead && LOOK.steam > 0) rimColor(lead.kit, LOOK.u.uInkSteamC.value);
   G3.hemi.intensity = G3.baseHemi * (1 - 0.86 * LOOK.steam); G3.sun.intensity = G3.baseSun * (1 - 0.8 * LOOK.steam);
-  tickLook(G3.time, G3.camera, buf.x, buf.y, G3.tier);
+  if (scene.reduced) { G3.impact.clear(); } else G3.impact.update(dt);
+  tickLook(scene.reduced ? 0 : G3.time, G3.camera, buf.x, buf.y, G3.tier);
   // the vents' steam is lit by the room: soft lilac under the house lights, a dim glow of the team's colour in Full Steam
   const sc = LOOK.u.uInkSteamC.value, k = LOOK.steam, vc = G3.vents.points.material.uniforms.uColor.value;
   vc.setRGB(0.5 + (sc.r * 0.16 + 0.03 - 0.5) * k, 0.46 + (sc.g * 0.16 + 0.03 - 0.46) * k, 0.58 + (sc.b * 0.16 + 0.05 - 0.58) * k);
@@ -626,7 +683,7 @@ function inkFrame(scene, dt) {
     if (pm && it && pm.root.visible) {
       const b = G3.ball.position, q = project(b.x + HL, b.z + HW, b.y);
       o.centre = [q.X / G3.W, 1 - q.Y / G3.H]; o.seed = h.seed + Math.floor(h.t * 24) * 0.21;
-      o.panel = h.t < PANEL_S && !G3.noFlash; o.lines = h.t < LINES_S ? h.k * (1 - h.t / LINES_S) : 0;
+      o.panel = h.sheet && h.t < PANEL_S && !G3.noFlash; o.lines = h.t < LINES_S ? h.k * (1 - h.t / LINES_S) : 0;
       h.panel = o.panel; h.lines = o.lines;
       if (o.panel) { o.panelC = rimColor(it.kit, G3._pc || (G3._pc = new THREE.Color())); post.drawStar([pm.root, G3.ball], G3.camera);
         for (const c of G3.scene.children) if (c !== pm.root && c !== G3.ball && !c.isLight && c.visible) { c.visible = false; (G3.cut || (G3.cut = [])).push(c); } } // only the star is drawn; uncut() puts the room back
@@ -686,7 +743,7 @@ export function animCtl(o) {
 export function info3d() {
   if (G3.state !== 'ready') return { state: G3.state, err: G3.err };
   const i = G3.renderer.info;
-  const look = { style: LOOK.style, steam: +LOOK.steam.toFixed(3), hit: G3.hitFx ? { idx: G3.hitFx.idx, panel: !!G3.hitFx.panel, lines: +(G3.hitFx.lines || 0).toFixed(2) } : null };
+  const look = { style: LOOK.style, steam: +LOOK.steam.toFixed(3), hit: G3.hitFx ? { idx: G3.hitFx.idx, panel: !!G3.hitFx.panel, lines: +(G3.hitFx.lines || 0).toFixed(2) } : null, impact: G3.impact ? G3.impact.info() : null, marks: G3.marks ? G3.marks.count() : 0, noFlash: !!G3.noFlash };
   return { state: G3.state, look, tier: G3.tier, prof: G3.prof ? { ...G3.prof } : null, calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, texs: i.memory.textures, venue: G3.venueKey, frames: G3.frames,
     hqVenue: !!(G3.venue && G3.venue.hq), hqPlayers: !!G3.hqPlayers, gov: GOV.steps.slice(), crowd3d: G3.venue && G3.venue.crowd3d ? G3.venue.crowd3d.count : 0,
     anim: { mode: ANIM.clips ? ANIM.mode : 'proc', clips: ANIM.clips ? Object.keys(ANIM.clips).length : 0, msPer: ANIM.stats.players ? +(ANIM.stats.ms / ANIM.stats.players).toFixed(4) : 0, footResidCm: +(IK.maxResid * 100).toFixed(2), slips: IK.slips, locked: IK.locked, worst: IK.worst, seen: [...ANIM.seen], ballErrCm: +((G3.ballErr || 0) * 100).toFixed(2), frames: ANIM.stats.frames || 0 },

@@ -10,7 +10,7 @@
 /* global THREE */
 import { CROWD_CLIPS, CROWD_FPS } from './crowd-clips.js';
 import { inkOn } from './look.js';
-import { inkShader, inkify } from './ink-material.js';
+import { inkShader, inkify, inkHullMaterial } from './ink-material.js';
 
 const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'clavicle_L', 'clavicle_R', 'upperarm_L', 'upperarm_R', 'forearm_L', 'forearm_R',
   'hand_L', 'hand_R', 'thigh_L', 'thigh_R', 'shin_L', 'shin_R', 'foot_L', 'foot_R'];
@@ -110,7 +110,7 @@ attribute vec4 color; attribute vec4 skinIndex; attribute vec4 skinWeight;
 attribute vec4 aMix; attribute vec3 aShirt; attribute vec3 aPants; attribute vec3 aSkin; attribute vec3 aHair; attribute vec4 aStyle;
 uniform sampler2D tBones; uniform vec3 uClip[${CROWD_CLIPS.length}];
 uniform float uTime, uCheerT, uCheerTeam, uExcite, uBasketX;
-varying vec3 vRest; varying vec3 vPart; varying vec3 vShirt; varying vec3 vPants; varying vec3 vSkin; varying vec3 vHair; varying vec4 vStyle;
+varying vec3 vRest; varying vec4 vPart; varying vec3 vShirt; varying vec3 vPants; varying vec3 vSkin; varying vec3 vHair; varying vec4 vStyle;
 mat4 boneAt(float row, float i) {
   ivec2 b = ivec2(int(i + 0.5) * 4, int(row + 0.5));
   return mat4(texelFetch(tBones, b, 0), texelFetch(tBones, b + ivec2(1, 0), 0), texelFetch(tBones, b + ivec2(2, 0), 0), texelFetch(tBones, b + ivec2(3, 0), 0));
@@ -163,13 +163,23 @@ const VERT_SKIN = `
   float row = pickRow();
   mat4 skm = skinWeight.x * boneAt(row, skinIndex.x) + skinWeight.y * boneAt(row, skinIndex.y) + skinWeight.z * boneAt(row, skinIndex.z) + skinWeight.w * boneAt(row, skinIndex.w);
   vec3 objectNormal = normalize((skm * vec4(normal, 0.0)).xyz);
-  vRest = position; vPart = color.rgb; vShirt = aShirt; vPants = aPants; vSkin = aSkin; vHair = aHair; vStyle = aStyle;
+  vRest = position; vPart = vec4(color.rgb, aMix.w); vShirt = aShirt; vPants = aPants; vSkin = aSkin; vHair = aHair; vStyle = aStyle;
 `;
 const FRAG_HEAD = `
 uniform vec3 uHeadC, uEye; uniform float uDim;
-varying vec3 vRest; varying vec3 vPart; varying vec3 vShirt; varying vec3 vPants; varying vec3 vSkin; varying vec3 vHair; varying vec4 vStyle;
+varying vec3 vRest; varying vec4 vPart; varying vec3 vShirt; varying vec3 vPants; varying vec3 vSkin; varying vec3 vHair; varying vec4 vStyle;
 // style: x sleeves (0 vest, 1 tee, 2 long), y legs (0 shorts, 1 trousers), z hair (0 short, 1 long, 2 bald, 3 cap), w shoes (0 dark, 1 white)
 // vPart: arm, leg, head flags (blended across a triangle; each cut at 0.5). Clothes are cut by rest-pose height.
+// vPart.w: the top's cut. 0 plain, 1 a chest band, 2 a jacket with pale sleeves, 3 an open zip over a white tee, 4 hoops, 5 a team shirt with a number block
+vec3 topColor(vec3 p, bool arm) {
+  float k = floor(vPart.w + 0.5), ax = abs(p.x); vec3 pale = mix(vShirt, vec3(0.86, 0.84, 0.78), 0.86), c = vShirt;
+  if (k > 0.5 && k < 1.5) { if (!arm && p.y > 1.2 && p.y < 1.29) c = pale; }
+  else if (k > 1.5 && k < 2.5) { if (arm) c = pale; }
+  else if (k > 2.5 && k < 3.5) { if (!arm && p.z > 0.0 && ax < 0.018 + 0.06 * smoothstep(1.1, 1.5, p.y)) c = vec3(0.82, 0.8, 0.76); }
+  else if (k > 3.5 && k < 4.5) { if (fract(p.y * 7.0) < 0.42) c = pale; }
+  else if (k > 4.5) { if (!arm && ax < 0.075 && p.y > 1.18 && p.y < 1.34) c = pale; }
+  return c;
+}
 vec3 fanColor(vec3 p) {
   float h = p.y, ax = abs(p.x);
   bool head = vPart.b > 0.5 && vPart.b >= max(vPart.r, vPart.g), arm = !head && vPart.r > 0.5, leg = !head && !arm && vPart.g > 0.5;
@@ -182,7 +192,8 @@ vec3 fanColor(vec3 p) {
     else {
       vec3 d = p - uHeadC;
       float back = clamp((0.04 - d.z) / 0.12, 0.0, 1.0);
-      float line = 0.048 - 0.11 * back - 0.012 * smoothstep(0.05, 0.08, abs(d.x)) * (1.0 - back);
+      float part = fract(vHair.r * 91.7 + vShirt.g * 37.3 + vPants.b * 17.1) - 0.5; // each has a hairline of their own: it slants from a parting and drops at the temples
+      float line = 0.054 + part * (0.02 + d.x * 0.7) - 0.11 * back - 0.055 * smoothstep(0.04, 0.072, abs(d.x)) * (1.0 - back);
       float st = vStyle.z;
       bool hit = false;
       if (st > 2.5) { if (d.y > 0.035 - 0.03 * back) { c = vShirt * 0.8; hit = true; } }
@@ -197,7 +208,7 @@ vec3 fanColor(vec3 p) {
       }
     }
   }
-  else if (arm) c = (vStyle.x > 1.5 && h > 1.06) || (vStyle.x > 0.5 && vStyle.x < 1.5 && h > 1.33) ? vShirt : vSkin;
+  else if (arm) c = (vStyle.x > 1.5 && h > 1.06) || (vStyle.x > 0.5 && vStyle.x < 1.5 && h > 1.33) ? topColor(p, true) : vSkin;
   else if (leg) {
     if (h < 0.11) c = vStyle.w > 0.5 ? vec3(0.82) : vec3(0.06);  // shoes
     else if (vStyle.y > 0.5 || h > 0.6) c = vPants;                // trousers, or shorts to the knee
@@ -205,6 +216,7 @@ vec3 fanColor(vec3 p) {
   }
   else if (h < 0.97) c = vPants;
   else if (vStyle.x < 0.5 && ax > 0.15 && h > 1.36) c = vSkin;      // a vest: bare shoulders
+  else c = topColor(p, false);
   return c;
 }
 `;
@@ -223,10 +235,16 @@ function fanMaterial(body, lod, U) {
       // (never a fan at the lens: a replay camera can sit right behind a bench)
       .replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;\n diffuseColor.rgb = fanColor(vRest) * uDim;');
     // (the stands stay a step darker than the court, with a thin room-coloured rim so heads part from the row behind, and one dusk tint holds them together)
-    if (inkOn()) inkShader(sh, { gloss: '0.1', dots: '0.7', rim: 'uInkEnvRim * uDim * (0.55 - 0.42 * uInkSteam)', rimK: '0.4', post: ' reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, inkLum(reflectedLight.directDiffuse) * uInkDusk, 0.46);' });
+    if (inkOn()) inkShader(sh, { gloss: '0.1', dots: '0.7', rim: 'uInkEnvRim * uDim * (0.55 - 0.42 * uInkSteam)', rimK: '0.4', post: ' reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, inkLum(reflectedLight.directDiffuse) * uInkDusk, uInkCrowd);' });
   };
   mat.customProgramCacheKey = () => (inkOn() ? 'fan3dink' : 'fan3d');
   return mat;
+}
+
+// the outline of the people nearest the court: the same skinning, turned inside out
+function fanLines(body, lod, U) {
+  const u = { tBones: { value: body.lods[lod].tex }, uClip: { value: C3.clipTable }, ...U };
+  return inkHullMaterial({ key: 'fan', uniforms: u, vert: [VERT_HEAD, VERT_SKIN + 'vec3 transformed = (skm * vec4(position, 1.0)).xyz;'], normal: 'objectNormal', near: 14, px: [0.9, 2.6] });
 }
 
 // ---------------------------------------------------------------- the crowd
@@ -253,8 +271,10 @@ export function buildCrowd3d(seats, opts) {
     // upper tiers lightest
     const far = Math.hypot(st.f[0] * 0.5, st.f[2], st.f[1] * 2);
     const lod = kind >= 2 ? (medium ? 1 : 0) : far > (medium ? 28 : 55) ? 2 : medium || far > 36 ? 1 : 0;
-    const key = build + lod;
-    (groups[key] || (groups[key] = { build, lod, list: [] })).list.push(st);
+    // (ink) outlines on the benches, coaches and cheer squad, and on the front rows where there is power to spare
+    const line = inkOn() && opts.tier !== 'low' && (kind >= 2 || (!medium && lod === 0));
+    const key = build + lod + (line ? 'L' : '');
+    (groups[key] || (groups[key] = { build, lod, line, list: [] })).list.push(st);
   }
   const g = new THREE.Group();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3();
@@ -273,8 +293,10 @@ export function buildCrowd3d(seats, opts) {
       const ht = kind === 3 ? 6.0 + rng() * 0.6 : kind === 2 ? 5.3 + rng() * 0.3 : (female ? 5.1 : 5.5) + rng() * 0.7;
       const sc = ht / 1.86;
       P.set(st.f[0], st.f[1], st.f[2]); q.setFromAxisAngle(Y, st.f[3] + (rng() - 0.5) * (kind < 2 ? 0.35 : 0.1)); s.setScalar(sc);
+      if (inkOn()) { const wide = 0.93 + ((i * 0.618034 + kind * 0.31) % 1) * (kind < 2 ? 0.26 : 0.12); s.x *= wide; s.z *= wide; } // slim to stocky
       mesh.setMatrixAt(i, m.compose(P, q, s));
-      mix.set([kind, rng(), st.team ?? 0, 0], i * 4);
+      const pick = (i * 0.754878 + 0.37) % 1;
+      mix.set([kind, rng(), st.team ?? 0, !inkOn() ? 0 : st.pat ?? (kind >= 2 ? 0 : pick < 0.4 ? 0 : pick < 0.53 ? 1 : pick < 0.66 ? 2 : pick < 0.8 ? 3 : pick < 0.88 ? 4 : 5)], i * 4);
       if (kind === 2) cheer.push({ m: m.clone(), ph: mix[i * 4 + 1], body, lod: grp.lod, color: st.tint || new THREE.Color('#D4AF37') });
       const shirt = st.shirt || st.tint || opts.palette[Math.floor(rng() * opts.palette.length)];
       const j = 0.9 + rng() * 0.2;
@@ -295,6 +317,7 @@ export function buildCrowd3d(seats, opts) {
     mesh.frustumCulled = false; mesh.receiveShadow = true;
     mesh.userData.dyn = true;
     g.add(mesh);
+    if (grp.line) { const l = new THREE.InstancedMesh(geo, fanLines(body, grp.lod, U), n); l.instanceMatrix = mesh.instanceMatrix; l.frustumCulled = false; l.userData.dyn = true; g.add(l); }
     count += n;
   }
   // pom-poms: one sphere per hand, in the squad's colour, a little metallic

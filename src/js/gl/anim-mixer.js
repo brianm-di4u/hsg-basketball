@@ -34,7 +34,7 @@ export function loadAnims(pkg) {
       for (let k = 0; k < a.length; k++) a[k] = i16[off + k] / 32767;
       q[bone] = a;
     }
-    clips[name] = { name, n: h.n, fps: h.fps, dur: h.n / h.fps, loop: h.loop, speed: h.speed || 0, q, dy: h.dy ? Float32Array.from(h.dy) : null, c: h.c || null, marks: h.marks || {} };
+    clips[name] = { name, n: h.n, fps: h.fps, dur: h.n / h.fps, loop: h.loop, speed: h.speed || 0, q, dy: h.dy ? Float32Array.from(h.dy) : null, c: h.c || null, marks: h.marks || {}, mask: h.mask || null };
   }
   A.clips = clips;
   return clips;
@@ -96,6 +96,16 @@ export function copyPose(out, src) { for (const n of BONES19) out.q[n].copy(src.
 
 // an extra turn (model-frame Euler, YXZ) on top of a bone's clip turn
 function addTurn(q, x, y, z) { _e.set(x, y, z, 'YXZ'); _qb.setFromEuler(_e); q.premultiply(_qb); }
+
+// falling or rising with nothing else to play: knees soft, toes down, arms out for balance
+let _air = null;
+function airPose() {
+  if (_air) return _air;
+  const p = _air = makePose(), e = new THREE.Euler(), set = (n, x, y, z) => p.q[n].setFromEuler(e.set(x, y, z, 'YXZ'));
+  set('thigh_L', -0.5, 0, 0.1); set('thigh_R', -0.18, 0, -0.1); set('shin_L', 0.85, 0, 0); set('shin_R', 0.5, 0, 0); set('foot_L', 0.45, 0, 0); set('foot_R', 0.45, 0, 0);
+  set('spine', 0.12, 0, 0); set('upperarm_L', -0.35, 0, 0.55); set('upperarm_R', -0.35, 0, -0.55); set('forearm_L', -0.75, 0, 0.1); set('forearm_R', -0.75, 0, -0.1);
+  return p;
+}
 
 // ---------------------------------------------------------------- the per-player blend tree
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -180,14 +190,26 @@ export function mix(st, ctx, scale) {
     sampleClip(C.crossover, u * C.crossover.dur, tmp, !!M.xo);
     blendPose(base, tmp, w, UPPER);
   } else M.xoT = 0;
+  // ---- weight: the body leans into a start, sits back on a stop and tips into a cut
+  if (dt > 1e-3 && dt < 0.1 && M.pf != null) {
+    const ease = Math.min(1, dt * 6), on = air ? 0 : 1;
+    M.lf = (M.lf || 0) + (clamp((fwd - M.pf) / dt * 0.007, -0.2, 0.24) * on - (M.lf || 0)) * ease;
+    M.ll = (M.ll || 0) + (clamp((lat - M.pl) / dt * 0.006, -0.18, 0.18) * on - (M.ll || 0)) * ease;
+    addTurn(base.q.hips, M.lf * 0.5, 0, -M.ll * 0.5); addTurn(base.q.spine, M.lf * 0.6, 0, -M.ll * 0.6);
+  }
+  M.pf = fwd; M.pl = lat;
   // ---- one-shots
-  const want = shotFor(ctx);
+  let want = ctx.hang && M.oneName ? M.oneName : shotFor(ctx); // (a dunker still on the rim is still dunking)
+  // a shot is over once the shooter is back on the floor: the arms come down instead of waiting for the sim's next move
+  if (want !== M.done) M.done = null;
+  if (want && want === M.oneName && M.relT != null && M.post > 0.42 && !air) M.done = want;
+  if (M.done) want = null;
   if (want && C[want]) {
     if (want !== M.oneName) { M.oneName = want; M.oneTime = 0; M.relT = null; A.seen.add(want); }
     M.oneW = dt < 1e-4 ? 1 : Math.min(1, M.oneW + dt / 0.12); // a still redraw (a frozen replay) shows the pose at once
   } else {
-    M.oneW = Math.max(0, M.oneW - dt / 0.15);
-    if (M.oneW === 0) M.oneName = '';
+    M.oneW = Math.max(0, M.oneW - dt / (M.done ? 0.26 : 0.15));
+    if (M.oneW === 0) { M.oneName = ''; M.relT = null; }
   }
   if (M.oneW > 0 && M.oneName) {
     const clip = C[M.oneName], mk = clip.marks;
@@ -214,9 +236,18 @@ export function mix(st, ctx, scale) {
   }
   if (air && !M.oneName) base.dy = Math.min(0, base.dy);
   // landing: the hips sink and the knees take it (the leg IK keeps the feet on the floor)
-  if (M.wasAir && !air) M.land = 0.24;
+  // (the higher the fall the deeper and longer the give, with the chest folding over it and the arms dropping through)
+  M.airW = clamp((M.airW || 0) + (air && !want ? dt / 0.1 : -dt / 0.12), 0, 1);
+  if (M.airW > 0) blendPose(base, airPose(), smooth(M.airW) * (1 - smooth(M.oneW)));
+  if (air) M.peak = Math.max(M.peak || 0, ctx.airY ?? pl.y ?? 0);
+  if (M.wasAir && !air) { M.landT = 0.22 + 0.06 * Math.min(4, M.peak || 0); M.landD = 0.07 + 0.035 * Math.min(4, M.peak || 0); M.land = M.landT; M.peak = 0; }
   M.wasAir = air;
-  if (M.land > 0) { M.land = Math.max(0, M.land - dt); base.dy -= 0.085 * Math.sin(Math.PI * (1 - M.land / 0.24)); }
+  if (M.land > 0) {
+    M.land = Math.max(0, M.land - dt);
+    const u = 1 - M.land / M.landT, g = Math.sin(Math.PI * Math.pow(u, 0.7)); // quick to sink, slow to rise
+    base.dy -= M.landD * g;
+    addTurn(base.q.spine, M.landD * 2.2 * g, 0, 0); addTurn(base.q.neck, -M.landD * 1.4 * g, 0, 0);
+  }
   A.stats.ms += performance.now() - t0; A.stats.players++;
   return base;
 }

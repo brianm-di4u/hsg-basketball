@@ -548,6 +548,7 @@ export function settingsScreen(st, saving) {
     ${lookSeg('setBall', BALLS, s.ball, 'Ball', 'ball', st.save.unlocks || {})}
     ${lookSeg('setFloor', FLOORS, s.floor, 'Court finish', 'floor', st.save.unlocks || {})}
     ${seg('setMotion', [['auto', 'Follow system'], ['on', 'Reduce'], ['off', 'Full']], s.motion, 'Reduced motion')}
+    ${seg('setFlash', [[0, 'Off'], [1, 'On']], s.lessFlash ? 1 : 0, 'Reduce flashing')}
     ${seg('setText', [[100, '100%'], [115, '115%'], [130, '130%']], s.text, 'Text size')}
     ${seg('setTheme', [['auto', 'Default (night)'], ['light', 'Day'], ['dark', 'Night']], s.theme, 'Menu theme')}
     ${diffSeg(s.difficulty)}

@@ -15,6 +15,7 @@ repository pages and the source files online was enough.
 | 3 | cxong/Dunkman: TIC-80 slam-dunk minigame | https://github.com/cxong/Dunkman | MIT | `32ab666` (2023-05-04) | **Ideas only**: keep-away from defender hands |
 | 4 | MDN "2D breakout game using pure JavaScript" (end3r/Gamedev-Canvas-workshop) | https://developer.mozilla.org/en-US/docs/Games/Tutorials/2D_breakout_game_pure_JavaScript | repo license NOASSERTION; MDN prose CC-BY-SA | gh-pages, pushed 2022-06-09 | **Reference only**: unclear license |
 | 5 | Craig Reynolds, "Steering Behaviors For Autonomous Characters" (GDC 1999) | https://www.red3d.com/cwr/steer/ | paper | 1999 | **Ideas only**: seek, arrive, pursuit, interpose |
+| 6 | RIMLIGHT by Matthew Berman (2026-12, for the ink look) | https://claude.ai/artifact/2thuyLYPwWowLF42xUBX9o | none published for its own code | as served 2026-12-21 | **Ideas only**: cartoon light, outlines, impact frames |
 
 ## 1. Fix Your Timestep (Fiedler)
 - **Does well:** separates the simulation rate from the display rate. The renderer produces time, an
@@ -65,6 +66,14 @@ Read `src/entities/Team.js` (it ports the "Simple Soccer" design from Buckland's
   assignment and the rim, at a gap that depends on ball distance. Help defense and rebound chasing use pursuit.
   Speed and acceleration caps per player rating give feel without a physics library.
 
+## 6. RIMLIGHT (reference only)
+- **Does well:** nearly all of its look comes from shading, not from art files. Two flat steps of light with dots along the
+  shadow's edge, two rim lights behind every player, outlines of even width on screen, one table of light settings per court,
+  and a few frames of comic panel on a big play.
+- **Does badly (for us):** it is 3-on-3 street ball with its own players, power-ups and framework. It publishes no license for
+  its own code, so nothing could be reused even where it would have fitted.
+- **Takeaway:** the methods, written again from scratch for a high-school gym. The full study is in `VISUAL-PLAN.md`.
+
 ## Side-by-side: what became the foundation
 
 | Concern | Taken from | Our version |
@@ -75,6 +84,7 @@ Read `src/entities/Team.js` (it ports the "Simple Soccer" design from Buckland's
 | Movement | Reynolds | arrive / interpose / pursuit with per-rating speed and acceleration |
 | Steals and blocks | Dunkman | hand-reach tests on timing windows, not body contact |
 | Input | MDN | held-key flags plus just-pressed edges, read only inside the fixed step |
+| 3D look | RIMLIGHT (ideas) | own toon, outline, floor and grade shaders; one light per school; "Full Steam" |
 | Shooting | (none found that fit) | original: hold-and-release meter, outcome rolled at release, trajectory solved to hit or miss the rim |
 
 ## Vendored libraries and assets (visual overhaul)

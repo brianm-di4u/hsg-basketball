@@ -383,3 +383,8 @@ crowd's style clash. Those are M4-M6.
 phone's light hierarchy (Lighting); phone-first menus (Mobile and UI to 8); body separation (Readability). The
 verdict judges that all five done well would land near 8, and that 8.5 needs the 3D world at Hoop Land's authored
 level.
+
+## v4: the ink look (December 2026)
+
+Three rounds, two independent reviewers each and no arbiter: 7.1 / 6.6, then 7.4 / 7.2, then **7.6 / 7.6** (`review/v4-m5-r2.md`,
+`v4-m5-r5.md`, `v4-m6-r2.md`). 8.5 was not met. The owner approved the game on 2026-12-22 knowing that. Summary: `VISUAL-REPORT.md`.

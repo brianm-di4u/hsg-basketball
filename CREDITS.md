@@ -21,11 +21,16 @@ school or the Arkansas Activities Association. All players are fictional.
 ## Art and animation (streamed from `assets/hq/`)
 | Asset | Source | License |
 |---|---|---|
-| Player and fan bodies | MakeHuman system assets through MPFB 2.0.18 (Blender extension), built by `art-src/blender/players/build_bodies_hq.py` and `art-src/blender/crowd/build_fans.py` | CC0 output (MPFB itself is GPL; no MPFB code ships) |
+| Player and fan bodies | MakeHuman system assets through MPFB 2.0.18 (Blender extension), built by `art-src/blender/players/build_bodies_hq.py`, reshaped by `refine_bodies.py` beside it, and `art-src/blender/crowd/build_fans.py` | CC0 output (MPFB itself is GPL; no MPFB code ships) |
 | Motion capture (run, jog, slide, dribble, crossover, jump shot, jump) | CMU Graphics Lab Motion Capture Database, BVH conversion by Bruce Hahne (2010) | Free for any use. "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." Takes listed in `art-src/anim/SOURCES.md` |
 | Keyed clips, crowd clips | Original (`art-src/anim/keyed.mjs`, `src/js/gl/crowd-clips.js`) | MIT, with the game |
 | Gym and arena shells, baked lighting | Original (`art-src/blender/venue/`, Blender 5.2 / Cycles) | MIT, with the game |
 | Crests, crowd atlas (2D fallback), textures | Original | MIT, with the game |
+
+## Inspiration (nothing copied)
+The ink look's methods were studied in **RIMLIGHT**, a browser street-basketball game by Matthew Berman, made with Claude
+(https://claude.ai/artifact/2thuyLYPwWowLF42xUBX9o). It publishes no license for its own code, so none of its code, art, names, characters,
+courts, wording or layouts are used here. What was studied and what was built instead is in `VISUAL-PLAN.md`.
 
 ## Tools (not shipped)
 Blender 5.2 (GPL), esbuild (MIT), Playwright (Apache-2.0), gltf-transform (MIT), KTX-Software (Apache-2.0).

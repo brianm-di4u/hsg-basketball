@@ -1,5 +1,36 @@
 # REPORT: Spa City Hoops (`games/basketball`)
 
+## The ink look (2026-12-22, branch `ink-look`)
+
+The 3D game has a new comic-style look, approved by the owner on 2026-12-22. It replaces the broadcast look. What was built, the
+review scores and the weak spots are in `VISUAL-REPORT.md`; the study behind it is in `VISUAL-PLAN.md`.
+
+- **The look changes no gameplay:** the same seed plays the same game on the 3D and the classic court (INK-01), saves carry over, and no
+  limit in `tools/gates.mjs` moved. The only gameplay change on this branch is the loose-ball fix below.
+- **Tests:** `tests/ink-look.test.mjs` is new (INK-01 to INK-13). Two older tests changed with the look: android-02 expects Sound beside
+  Pause on an upright phone with the 3D court, and S4-11 tries more places on a phone, where the camera now follows the player.
+  Tests that only read positions skip the painting (`paint()` in `tests/helpers.mjs`), which saves many minutes without a graphics card.
+- **Result (2026-12-22):** all 385 tests pass with the loose-ball fix in. S4-07 (both sizes) and S4-24 need a real graphics card, as they did
+  on `main`, and are skipped on GitHub for that reason (`tests/ci-skip.json`). All 50 picture checks pass (`tools/gates.mjs`).
+- **By hand only:** `perf-gpu` with `--gpu --uncapped` still misses its title-screen target of 180 fps, as it did on `main`. The title draws
+  at most 30 frames a second on purpose (S6-12), so that target is out of date.
+- **Not in it:** the finished fixes on `pipeline/dec12-wave-1` were left out by the owner's choice of starting point, and will conflict
+  with this work.
+
+## Fix: loose balls nobody picked up (2026-12-22, branch `ink-look`, from `fix/loose-ball-chase`)
+
+**Problem.** A pass that nobody catches comes loose below 4 ft and rolls on about 18 ft. The computer players, and the automatic switch
+that hands you a player, kept going to the spot where it was first expected to land, so it could lie untouched until the shot clock
+ran out.
+
+**Change.** One line in `sim.js`: once a loose ball has dropped past that spot, everyone goes to the ball itself. Nothing else in the four
+locked files changed, and `tests/frozen.json` has the new hash for `sim.js`. Because it changes who gets the ball, a game with the same
+seed plays out differently than before the fix.
+
+**Tests.** `tests/loose-ball.test.mjs` plays 42 seeded games: 1,190 loose balls, none untouched for more than 2.1 s (the limit is 3 s), and
+control goes to the player nearest the ball. In `council-w2-c.test.mjs` the comparison of press steals plays 300 games a team instead of
+150, because 150 were too few for a steady answer; its 1.08 limit is unchanged.
+
 ## Fix: short-landscape layout (2026-12-11, branch `fix/short-landscape-layout`)
 
 **Problem.** In the site player's landscape frame on a phone (about 863x256 CSS px; 844x300 is similar) the touch controls

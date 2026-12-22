@@ -103,7 +103,7 @@ float kitRough; bool kitCut; // kitCut: the pixel is outside the garment; a disc
 bool scalp(vec3 p) {
   vec3 d = p - uHead.xyz;
   float back = clamp((0.04 - d.z) / 0.12, 0.0, 1.0);                    // 0 at the brow, 1 at the back
-  float line = 0.048 - 0.11 * back - 0.012 * smoothstep(0.05, 0.08, abs(d.x)) * (1.0 - back);
+  float line = 0.046 - 0.11 * back - 0.044 * smoothstep(0.046, 0.073, abs(d.x)) * (1.0 - back);
   bool ear = abs(d.x) > 0.072 && d.y < 0.015 && back < 0.75;
   return d.y > line && !ear && length(d) < 0.2;
 }
@@ -117,7 +117,7 @@ vec3 kitColor(vec3 p) {
   if (z < 0.5 && h > uHead.y - 0.09) {
     if (uHairMix > 0.0 && scalp(p)) {
       vec3 d = p - uHead.xyz; float back = clamp((0.04 - d.z) / 0.12, 0.0, 1.0);
-      float line = 0.048 - 0.11 * back - 0.012 * smoothstep(0.05, 0.08, abs(d.x)) * (1.0 - back);
+      float line = 0.046 - 0.11 * back - 0.044 * smoothstep(0.046, 0.073, abs(d.x)) * (1.0 - back);
       if (uBand > 0.5 && d.y - line < 0.016) { kitRough = 0.9; { kc = uStripe; break; } }        // headband
       kitRough = 0.9; { kc = mix(uSkin, uHair, uHairMix); break; }
     }
@@ -336,7 +336,7 @@ const lump = (x, y, z, f) => Math.sin(x * f) * Math.sin(y * f + 1.3) * Math.sin(
 const hairCap = (grow, bump, f, rows = 12, cols = 22) => loft(rows, cols, (u, a) => {
   const e = Math.PI * (0.5 - u * 0.72), cy = Math.sin(e), ch = Math.cos(e), x = Math.sin(a) * ch, z = Math.cos(a) * ch;
   const px = x * 0.077, py = cy * 0.084, pz = z * 0.097, back = Math.max(0, Math.min(1, (0.04 - pz) / 0.12));
-  const line = 0.05 - 0.1 * back + (back < 0.75 ? 0.02 * smooth(Math.max(0, Math.min(1, (Math.abs(px) - 0.045) / 0.03))) * (1 - back) : 0);
+  const line = 0.048 - 0.1 * back - 0.026 * smooth(Math.max(0, Math.min(1, (Math.abs(px) - 0.045) / 0.028))) * (1 - back);
   const t = Math.max(0, Math.min(1, (py - line) / 0.035)), k = t > 0 ? grow * smooth(t) + bump * lump(px, py, pz, f) * t : -0.012;
   return [px + x * k, 1.73 + py + cy * k, pz + z * k - 0.004];
 });

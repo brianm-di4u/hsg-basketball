@@ -254,6 +254,18 @@ const HAIRS = ['#1A1410', '#2B1D14', '#4A3222', '#7A5A3A', '#B89A62', '#8A8A88',
 const PANTS = ['#2F3E58', '#3B4E6B', '#1C1D22', '#8C7A5C', '#55585E', '#2F3E58'];
 function rngOf(seed) { let s = seed % 2147483647 || 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 
+// a pom-pom: strands standing out all round from a dark heart, each darker at the root (one shape for every hand)
+function pomGeometry(strands = 64) {
+  const pos = [], nor = [], col = [], d = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3();
+  for (let i = 0; i < strands; i++) {
+    const y = 1 - (2 * i + 1) / strands, a = i * 2.39996, r = Math.sqrt(1 - y * y), out = 0.3 + 0.07 * Math.sin(i * 7.3), w = 0.055;
+    d.set(Math.cos(a) * r, y, Math.sin(a) * r); up.set(Math.sin(i * 3.1), Math.cos(i * 5.7), Math.sin(i * 1.9)); s.crossVectors(d, up).normalize();
+    for (const [q, k, c] of [[0.05, -w * 0.6, 0.35], [0.05, w * 0.6, 0.35], [out, w, 1], [0.05, -w * 0.6, 0.35], [out, w, 1], [out * 0.93, -w, 0.85]]) { pos.push(d.x * q + s.x * k, d.y * q + s.y * k, d.z * q + s.z * k); nor.push(d.x, d.y, d.z); col.push(c, c, c); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
 // seats: [{ f: [x, y, z, rot], k: kind, team, tint, row, shirt?, pants?, style? }]; opts: { tier, palette, girls, seed }
 export function buildCrowd3d(seats, opts) {
   const rng = rngOf(opts.seed || 11);
@@ -323,7 +335,7 @@ export function buildCrowd3d(seats, opts) {
   // pom-poms: one sphere per hand, in the squad's colour, a little metallic
   let poms = null;
   if (cheer.length) {
-    poms = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.34, 0), new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.35, flatShading: true }), cheer.length * 2);
+    poms = new THREE.InstancedMesh(inkOn() ? pomGeometry() : new THREE.IcosahedronGeometry(0.34, 0), new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.35, flatShading: true, vertexColors: inkOn(), side: inkOn() ? THREE.DoubleSide : THREE.FrontSide }), cheer.length * 2);
     // (a near-black school colour shakes gold poms: black ones vanish against the crowd)
     const gold = new THREE.Color('#D4AF37');
     cheer.forEach((c, i) => { const col = c.color.r + c.color.g + c.color.b < 0.12 ? gold : c.color; poms.setColorAt(i * 2, col); poms.setColorAt(i * 2 + 1, col); });

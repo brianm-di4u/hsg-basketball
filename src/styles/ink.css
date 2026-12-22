@@ -139,9 +139,9 @@ body.ink .pb.big { background: #F2B632; box-shadow: 3px 4px 0 #0F0B16, 0 0 0 2px
 body.ink .pb.on { transform: translate(2px, 3px); box-shadow: 0 0 0 2px #F6EFDF; }
 body.ink #stick { background: radial-gradient(circle, #251D35 58%, #F6EFDF 59% 62%, #251D35 63%); border: 3px solid #0F0B16; }
 body.ink #knob { background: #F2B632; border: 3px solid #0F0B16; box-shadow: 3px 3px 0 #0F0B16; }
-body.ink .iconbtn { border-radius: 0; background: #181322; border-color: #F6EFDF; transform: skewX(-7deg); }
+body.ink .iconbtn { border-radius: 0; background: #181322; border-color: #F6EFDF; transform: translateX(-2.8px) skewX(-7deg); } /* moved in by what the slant adds, so it stays 10 px from the edge and off Android's gesture strip */
 body.ink #coach-tip, body.ink #coach-skip, body.ink #pa, body.ink #toast { border-radius: 0; background: #181322; border: 2px solid #F6EFDF; box-shadow: 4px 4px 0 #B8442E; }
-body.ink .coach-dot { border-radius: 0; transform: rotate(45deg); animation: none; background: #F2B632; }
+body.ink .coach-dot { border-radius: 0; width: 13px; height: 13px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #F2B632; }
 
 /* ---------- phones ---------- */
 @media (max-width: 899px) { body.ink .panel.setup > .row.end { margin-bottom: -8px; box-shadow: none; } }
@@ -155,7 +155,7 @@ body.ink .coach-dot { border-radius: 0; transform: rotate(45deg); animation: non
   body.ink .tcard { padding-left: 20px; background: linear-gradient(104deg, var(--tc) 0 9px, var(--tc2) 9px 12px, transparent 12.6px) var(--card); }
   body.ink:not(.theme-light) .tcard { padding-left: 20px; background: linear-gradient(104deg, var(--tc) 0 9px, var(--tc2) 9px 12px, transparent 12.6px) var(--card); }
   body.ink .tc-txt b { font-size: 1.15rem; }
-  body.ink .menu .btn, body.ink .row .btn { font-size: 1.35rem; } body.ink .title-panel .menu .btn { font-size: 1.25rem; }
+  body.ink .menu .btn, body.ink .row .btn { font-size: 1.35rem; } body.ink .title-panel .menu .btn { font-size: 1.25rem; letter-spacing: .02em; }
   body.ink .final-score em { font-size: 3.6rem; }
 }
 /* two players from the chosen school stand in the band above the sheet (main.js menuHeroes) */

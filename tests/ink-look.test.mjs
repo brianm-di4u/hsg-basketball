@@ -198,13 +198,13 @@ export const tests = [
       const r = await G(t, () => {
         const G3 = window.__G3, on = [...G3.players.values()].filter((p) => p.ghostEdge && p.ghostEdge.visible), you = window.__game.getState().match.players.findIndex((p) => p.user);
         const p = on[0], gl = G3.renderer.getContext();
-        return { n: on.length, you, isYou: on[0] === G3.players.get(you), fill: p.ghost.material.colorWrite, order: [p.ghost.renderOrder, p.ghostEdge.renderOrder, G3.ball.renderOrder, p.mesh.renderOrder],
-          func: p.ghostEdge.material.stencilFunc === THREE.NotEqualStencilFunc && p.ghostEdge.material.depthFunc === THREE.GreaterDepth, stencil: G3.post ? G3.post.composer.inputBuffer.stencilBuffer : gl.getContextAttributes().stencil };
+        return { n: on.length, you, isYou: on[0] === G3.players.get(you), fill: p.ghost.material.blendSrc !== THREE.ZeroFactor || p.ghost.material.blendDst !== THREE.OneFactor, order: [p.ghost.renderOrder, p.ghostEdge.renderOrder, G3.ball.renderOrder, p.mesh.renderOrder],
+          func: p.ghostEdge.material.stencilFunc === THREE.NotEqualStencilFunc && p.ghostEdge.material.depthFunc === THREE.GreaterDepth, mark: G3.post ? p.ghost.material.blendDstAlpha === THREE.ZeroFactor && p.ghostEdge.material.blendSrc === THREE.DstAlphaFactor : gl.getContextAttributes().stencil, slow: !!(G3.post && G3.post.composer.inputBuffer.stencilBuffer) };
       });
       t.log?.(JSON.stringify(r));
       t.equal(r.n, 1, 'one player is outlined'); t.expect(r.you < 0 || r.isYou, 'and it is yours');
       t.equal(r.fill, false, 'the body itself draws no colour over the players in front');
-      t.expect(r.func, 'only the edge is drawn, only where somebody is nearer'); t.expect(r.stencil, 'the frame has the stencil the edge needs');
+      t.expect(r.func, 'only the edge is drawn, only where somebody is nearer'); t.expect(r.mark, 'the body leaves the mark the edge needs'); t.expect(!r.slow, 'and no stencil in the smoothed frame, which cost nine tenths of the frame rate');
       t.expect(r.order[0] < r.order[1] && r.order[1] < r.order[2] && r.order[2] < r.order[3], `outline, then ball, then your body (${r.order})`);
     },
   },

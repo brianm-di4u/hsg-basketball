@@ -952,7 +952,7 @@ function replayScene(m) {
   }
   const sx0 = rp.shooter.x, sz0 = rp.shooter.z;
   const ux = sx0 - rx, uz = sz0 - 25, ul = Math.hypot(ux, uz) || 1;
-  const port = !!(R.v && R.v.portrait), back = 13, side = 4;
+  const port = !!(R.v && R.v.portrait), back = 13, side = inkOn() && port ? 1.9 : 4; // (an upright phone is narrow: the shooter stays in the picture)
   const px = sx0 + ux / ul * back - uz / ul * side, pz = sz0 + uz / ul * back + ux / ul * side;
   const tx = ball.x * 0.3 + rx * 0.5 + sx0 * 0.2, ty = Math.max(5.5, ball.y * 0.5 + 3.5) - (inkOn() && port ? 1.3 : 0), tz = ball.z * 0.3 + 25 * 0.5 + sz0 * 0.2;
   G3.camOverride = { p: [px, 6, pz], t: [tx, ty, tz], fov: port ? (inkOn() ? 45 : 56) : 40, focus: [sx0, sz0] };

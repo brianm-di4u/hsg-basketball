@@ -256,7 +256,7 @@ function kitMaterial() {
         kitCut = false; diffuseColor.rgb = kitColor(vRest); if (kitCut) discard;
         float inkSkin = 1.0 - smoothstep(0.004, 0.02, distance(diffuseColor.rgb, uSkin));
         float inkFace = smoothstep(${hq ? 'uHead.y - 0.13, uHead.y - 0.1' : '1.58, 1.62'}, vRest.y);
-        inkLift = inkFace * inkSkin * 0.2${hq ? ' + 0.34 * (1.0 - smoothstep(0.05, 0.12, abs(vRest.x))) * smoothstep(0.66, 0.74, vRest.y) * (1.0 - smoothstep(0.96, 1.04, vRest.y)) * smoothstep(-0.02, 0.03, vRest.z)' : ''};`); // (cheeks and eye sockets stay in the light: small patches of shade there read as bruises)
+        inkLift = inkFace * inkSkin * ${hq ? '(0.2 + 0.4 * smoothstep(0.006, 0.012, abs(vRest.x)) * (1.0 - smoothstep(0.028, 0.04, abs(vRest.x))) * smoothstep(uMouth.y - 0.02, uMouth.y - 0.005, vRest.y) * (1.0 - smoothstep(uEye.y - 0.022, uEye.y - 0.008, vRest.y)) * step(uEye.z - 0.03, vRest.z))' : '0.2'}${hq ? ' + 0.34 * (1.0 - smoothstep(0.05, 0.12, abs(vRest.x))) * smoothstep(0.66, 0.74, vRest.y) * (1.0 - smoothstep(0.96, 1.04, vRest.y)) * smoothstep(-0.02, 0.03, vRest.z)' : ''};`); // (cheeks and eye sockets stay in the light: small patches of shade there read as bruises)
       inkShader(sh, { pars: '#define INK_FACE\nuniform vec3 uRim; uniform float uRimK;\n' + (hq ? KIT3_FRAG : KIT_FRAG), gloss: '(1.0 - kitRough)', skin: 'inkSkin', dots: '(1.0 - inkFace)', rim: 'uRim', rimK: 'uRimK' });
     };
     mat.customProgramCacheKey = () => (hq ? 'kit3ink' : 'kit2ink');
@@ -465,15 +465,19 @@ function attach(rig, boneName, obj) {
 
 // ---------------------------------------------------------------- the player you control, seen through a crowd
 function ghostMaterial() {
-  // the body only marks its shape in the stencil; the hull around it then draws just its edge, in gold
+  // the body only marks its shape; the hull around it then draws just its edge, in gold. With the composer the mark is the
+  // frame's own alpha, cleared here and read by the hull's blending (a stencil in a multisampled target is copied back
+  // through the processor each frame and cost nine tenths of the frame rate). Without it (low tier) the mark is the canvas's stencil.
   const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthTest: false, depthWrite: false, fog: false });
   m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.AlwaysStencilFunc; m.stencilZPass = THREE.ReplaceStencilOp;
+  m.colorWrite = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.ZeroFactor; m.blendDst = THREE.OneFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.ZeroFactor;
   return m;
 }
 function ghostLine(vert, uniforms, key) {
   const m = inkHullMaterial({ color: '#FFC52E', vert, uniforms, px: [2.4, 5.5], width: 0.07, key });
   m.depthFunc = THREE.GreaterDepth; m.depthWrite = false;
   m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.NotEqualStencilFunc;
+  m.blending = THREE.CustomBlending; m.blendSrc = THREE.DstAlphaFactor; m.blendDst = THREE.OneMinusDstAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.ZeroFactor;
   return m;
 }
 // Drawn in order: everyone else, then your outline wherever they stand nearer than you, then the ball, then your own body.
@@ -860,7 +864,7 @@ export function updatePlayer(pm, ctx) {
     if (ctx.defending && !ctx.chasing && !ctx.pl.act?.match(/jump|steal/)) blendPose(clipPose, proc, 0.85, MASKS.UPPER);
     if (ctx.holdBall) blendPose(clipPose, proc, 1, MASKS.UPPER);
     const e = P3.tmpE, q = P3.tmpQ;
-    for (const n of ['neck', 'head']) { e.set(0, ctx.lookYaw * 0.35, 0, 'YXZ'); q.setFromEuler(e); clipPose.q[n].premultiply(q); }
+    for (const n of ['neck', 'head']) { e.set(pl.lookAt && inkOn() ? -0.11 : 0, ctx.lookYaw * 0.35, 0, 'YXZ'); q.setFromEuler(e); clipPose.q[n].premultiply(q); }
     applyPoseQ(pm, clipPose);
     st.dy = clipPose.dy; st.c = clipPose.c;
   } else { applyPose(pm, P); pm.bones.hips.b.position.copy(pm.hipRest); st.c = -1; }

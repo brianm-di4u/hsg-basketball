@@ -209,5 +209,6 @@ body.ink .sb-crowd-l { font: 700 .82rem/1 var(--font-text); letter-spacing: .08e
 .hold-t b { padding: 6px 18px 2px; background: #0F0B16; color: #F6EFDF; font: 400 clamp(1.7rem, 4vw, 3.4rem)/1.05 var(--font-display); letter-spacing: .03em; text-align: center; transform: skewX(-9deg); }
 #hold i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) skewX(-9deg); padding: 8px 18px 2px; background: #F6EFDF; color: #0F0B16; font: 400 clamp(2rem, 5vw, 4rem)/1 var(--font-display); box-shadow: 5px 5px 0 #B8442E; }
 #hold p { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 7px 14px; background: #0F0B16; color: #F6EFDF; font: 700 1rem/1.3 var(--font-text); text-align: center; }
-/* the three difficulties stay on one row on a phone */
-@media (max-width: 560px) { body.ink .diffw .seg-l { flex-basis: 100%; } body.ink .diffw .seg-b { flex: 1 1 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; } }
+/* the three difficulties stay on one row */
+body.ink .diffw .seg { flex-wrap: nowrap; } body.ink .diffw .seg-l { min-width: 5.6em; } body.ink .diffw .seg-b { padding-left: 9px; padding-right: 9px; white-space: nowrap; }
+@media (max-width: 560px) { body.ink .diffw .seg { flex-wrap: wrap; } body.ink .diffw .seg-l { flex-basis: 100%; } body.ink .diffw .seg-b { flex: 1 1 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; } }

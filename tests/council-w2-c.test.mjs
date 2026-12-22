@@ -265,10 +265,10 @@ export const tests = [
         }
         return { tpaShare: r.tpa / r.fga, poss: r.poss / GAMES, forced: r.stlAgainst / GAMES };
       };
-      // The steal count is noisy (about 1.7 a game from game to game), so the balanced team and the press team are each measured over 150 games. Wave 3, batch C measured
+      // The steal count is noisy (about 1.7 a game from game to game), so the balanced team and the press team are each measured over 300 games (was 150: with the loose-ball fix those 150 came out at 1.06, while 900 games give 1.25 before and after it). Wave 3, batch C measured
       // the press effect over 150 games on the batch-start code too: 1.13 times the steals (2.89 against 2.55 a game), so a 1.15 line was only ever passed by the luck of a
       // 60-game stream. The line is 1.08: the press steals clearly more, by about what it always has (1.13 now, 3.25 against 2.87).
-      const base = run('hot-springs', 150), shoot = run('lakeside'), grind = run('fountain-lake'), gun = run('lake-hamilton'), press = run('jessieville', 150);
+      const base = run('hot-springs', 300), shoot = run('lakeside'), grind = run('fountain-lake'), gun = run('lake-hamilton'), press = run('jessieville', 300);
       t.log(`balanced ${JSON.stringify(base)}; shooters ${JSON.stringify(shoot)}; grind ${JSON.stringify(grind)}; run and gun ${JSON.stringify(gun)}; press ${JSON.stringify(press)}`);
       t.expect(shoot.tpaShare > base.tpaShare + 0.05, `Perimeter shooters take more threes (${shoot.tpaShare.toFixed(2)} vs ${base.tpaShare.toFixed(2)})`);
       t.expect(shoot.tpaShare > grind.tpaShare + 0.05, `and more than Grind it out (${grind.tpaShare.toFixed(2)})`);

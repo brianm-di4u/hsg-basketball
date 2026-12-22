@@ -84,6 +84,7 @@ chosen target each tick.
   on cooldown (`def` rating) and jump to contest shots within 4 ft.
 - **Rebounds:** on a miss, the predicted landing point is shared. The two nearest of each team crash it and the rest
   get back. A player grabs the ball when it is within reach and below their reach height (+2.5 ft when jumping).
+  Once a loose ball has dropped past that point, they go to the ball itself, so one that rolls away is chased.
 - **Difficulty** (Rookie / Varsity / All-State) sets the AI's timing quality, steal and contest
   aggression, decision noise and the width of the player's meter window.
 - **User team:** the AI moves all user teammates. The user drives one player: the ball handler on

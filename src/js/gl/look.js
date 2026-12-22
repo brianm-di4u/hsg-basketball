@@ -1,13 +1,9 @@
 // The ink look: the settings and shared uniforms behind the comic-style 3D view. Every toon surface, outline and the
 // colour grade read the same uniform objects, so the whole frame changes together (a new gym, a resize, Full Steam).
 // ink-material.js holds the shaders that use them; grade.js finishes the frame.
-//
-// `?look=old` keeps the earlier broadcast look while the new one is being judged (a development switch).
 /* global THREE */
 
-export const LOOK = { style: 'ink', u: null, preset: null, steam: 0 };
-export const inkOn = () => LOOK.style === 'ink';
-export function readStyle(search) { LOOK.style = /[?&]look=old\b/.test(search || '') ? 'old' : 'ink'; }
+export const LOOK = { u: null, preset: null, steam: 0 };
 
 export const INK = '#0F0B16'; // line colour: a warm near-black, never pure black
 

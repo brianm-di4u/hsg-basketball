@@ -10,7 +10,6 @@
 // the shot meter, layup or dunk by the sim's shot type, pass, steal, block, celebrations) crossfaded in and out.
 // Display only: nothing here feeds back into the rules.
 /* global THREE */
-import { inkOn } from './look.js';
 
 export const MASKS = {};
 export const BONES19 = ['hips', 'spine', 'chest', 'neck', 'head', 'clavicle_L', 'clavicle_R', 'upperarm_L', 'upperarm_R', 'forearm_L', 'forearm_R',
@@ -191,7 +190,7 @@ export function mix(st, ctx, scale) {
     addTurn(left ? tmp.q.forearm_L : tmp.q.forearm_R, 0, 0.35 * s, 0);
     blendPose(base, tmp, 1, UPPER);
     // standing or walking with the ball, the hips sit low over bent knees (the leg IK keeps the feet on the floor)
-    if (inkOn() && !air) { const low = 1 - smooth(clamp((spM - 0.6) / 2.4, 0, 1)); base.dy -= 0.085 * low; addTurn(base.q.spine, 0.2 * low, 0, 0); addTurn(base.q.neck, -0.16 * low, 0, 0); }
+    if (!air) { const low = 1 - smooth(clamp((spM - 0.6) / 2.4, 0, 1)); base.dy -= 0.085 * low; addTurn(base.q.spine, 0.2 * low, 0, 0); addTurn(base.q.neck, -0.16 * low, 0, 0); }
     // a crossover when the handler cuts back across the body
     if (C.crossover && M.cross && M.xoT <= 0) { M.xoT = C.crossover.dur / 1.6; M.xo = ctx.dribHand === 'R'; }
     M.cross = false;
@@ -221,7 +220,7 @@ export function mix(st, ctx, scale) {
     if (want !== M.oneName) { M.oneName = want; M.oneTime = 0; M.relT = null; A.seen.add(want); }
     M.oneW = dt < 1e-4 ? 1 : Math.min(1, M.oneW + dt / 0.12); // a still redraw (a frozen replay) shows the pose at once
   } else {
-    M.oneW = dt < 1e-4 && ctx.snap ? 0 : Math.max(0, M.oneW - dt / (M.done ? (inkOn() ? 0.17 : 0.26) : 0.15)); // (a cut to a still drops the last scene's pose at once)
+    M.oneW = dt < 1e-4 && ctx.snap ? 0 : Math.max(0, M.oneW - dt / (M.done ? 0.17 : 0.15)); // (a cut to a still drops the last scene's pose at once)
     if (M.oneW === 0) { M.oneName = ''; M.relT = null; }
   }
   if (M.oneW > 0 && M.oneName) {
@@ -243,8 +242,8 @@ export function mix(st, ctx, scale) {
     } else t = (mk.start || 0) + M.oneTime;
     sampleClip(clip, t, tmp);
     // the follow-through is held for a moment, then both arms come down on the way to the floor
-    if (inkOn() && M.oneName === 'jumper' && ctx.released && M.post > 0.18) blendPose(tmp, airPose(), smooth(clamp((M.post - 0.16) / 0.18, 0, 1)), UPPER);
-    if (inkOn() && M.oneName === 'jumper' && air) longShot(tmp, ctx.airY ?? pl.y ?? 0, ctx.released ? M.post || 0 : 0);
+    if (M.oneName === 'jumper' && ctx.released && M.post > 0.18) blendPose(tmp, airPose(), smooth(clamp((M.post - 0.16) / 0.18, 0, 1)), UPPER);
+    if (M.oneName === 'jumper' && air) longShot(tmp, ctx.airY ?? pl.y ?? 0, ctx.released ? M.post || 0 : 0);
     // the sim flies the body (pl.y); the clip only crouches it
     if (air || mk.noLift) tmp.dy = Math.min(0, tmp.dy);
     const mask = clip.mask === 'upper' ? UPPER : clip.mask === 'armR' ? ARM_R : ALL;
@@ -256,7 +255,7 @@ export function mix(st, ctx, scale) {
   M.airW = clamp((M.airW || 0) + (air && !want ? dt / 0.1 : -dt / 0.12), 0, 1);
   if (M.airW > 0) blendPose(base, airPose(), smooth(M.airW) * (1 - smooth(M.oneW)));
   if (air) M.peak = Math.max(M.peak || 0, ctx.airY ?? pl.y ?? 0);
-  if (M.wasAir && !air) { M.landT = 0.22 + 0.06 * Math.min(4, M.peak || 0); M.landD = (0.07 + 0.035 * Math.min(4, M.peak || 0)) * (inkOn() ? 1.6 : 1); M.land = M.landT; M.peak = 0; }
+  if (M.wasAir && !air) { M.landT = 0.22 + 0.06 * Math.min(4, M.peak || 0); M.landD = (0.07 + 0.035 * Math.min(4, M.peak || 0)) * 1.6; M.land = M.landT; M.peak = 0; }
   M.wasAir = air;
   if (M.land > 0) {
     M.land = Math.max(0, M.land - dt);

@@ -9,7 +9,6 @@
 // Replaces the photo billboards when the package is in; the billboards stay as the fallback.
 /* global THREE */
 import { CROWD_CLIPS, CROWD_FPS } from './crowd-clips.js';
-import { inkOn } from './look.js';
 import { inkShader, inkify, inkHullMaterial } from './ink-material.js';
 
 const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'clavicle_L', 'clavicle_R', 'upperarm_L', 'upperarm_R', 'forearm_L', 'forearm_R',
@@ -236,11 +235,11 @@ function fanMaterial(body, lod, U) {
       .replace('#include <begin_vertex>', 'vec3 transformed = (skm * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       // (never a fan at the lens: a replay camera can sit right behind a bench)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;\n diffuseColor.rgb = fanColor(vRest) * uDim' + (inkOn() ? ' * (1.0 + 0.7 * vLit)' : '') + ';');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;\n diffuseColor.rgb = fanColor(vRest) * uDim * (1.0 + 0.7 * vLit);');
     // (the stands stay a step darker than the court, with a thin room-coloured rim so heads part from the row behind, and one dusk tint holds them together)
-    if (inkOn()) inkShader(sh, { gloss: '0.1', dots: '0.7', rim: 'uInkEnvRim * uDim * (0.55 - 0.42 * uInkSteam)', rimK: '0.4', post: ' reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, inkLum(reflectedLight.directDiffuse) * uInkDusk, uInkCrowd * (1.0 - 0.6 * vLit));' });
+    inkShader(sh, { gloss: '0.1', dots: '0.7', rim: 'uInkEnvRim * uDim * (0.55 - 0.42 * uInkSteam)', rimK: '0.4', post: ' reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, inkLum(reflectedLight.directDiffuse) * uInkDusk, uInkCrowd * (1.0 - 0.6 * vLit));' });
   };
-  mat.customProgramCacheKey = () => (inkOn() ? 'fan3dink' : 'fan3d');
+  mat.customProgramCacheKey = () => 'fan3dink';
   return mat;
 }
 
@@ -285,9 +284,9 @@ export function buildCrowd3d(seats, opts) {
     // detail by distance: the first rows and the courtside people full, the middle rows lighter, the far rows and
     // upper tiers lightest
     const far = Math.hypot(st.f[0] * 0.5, st.f[2], st.f[1] * 2);
-    const lod = kind >= 2 ? (medium ? 1 : 0) : far > (medium ? 28 : inkOn() && opts.arena ? 50 : 55) ? 2 : medium || far > (inkOn() && opts.arena ? 31 : 36) ? 1 : 0; // (the arena seats twice the crowd, and its first rows are drawn twice for their outlines)
-    // (ink) outlines on the benches, coaches and cheer squad only: the stands stay flat and quiet, so the players and the ball own the ink line
-    const line = inkOn() && opts.tier !== 'low' && kind >= 2;
+    const lod = kind >= 2 ? (medium ? 1 : 0) : far > (medium ? 28 : opts.arena ? 50 : 55) ? 2 : medium || far > (opts.arena ? 31 : 36) ? 1 : 0; // (the arena seats twice the crowd, and its first rows are drawn twice for their outlines)
+    // outlines on the benches, coaches and cheer squad only: the stands stay flat and quiet, so the players and the ball own the ink line
+    const line = opts.tier !== 'low' && kind >= 2;
     const key = build + lod + (line ? 'L' : '');
     (groups[key] || (groups[key] = { build, lod, line, list: [] })).list.push(st);
   }
@@ -308,10 +307,10 @@ export function buildCrowd3d(seats, opts) {
       const ht = kind === 3 ? 6.0 + rng() * 0.6 : kind === 2 ? 5.3 + rng() * 0.3 : (female ? 5.1 : 5.5) + rng() * 0.7;
       const sc = ht / 1.86;
       P.set(st.f[0], st.f[1], st.f[2]); q.setFromAxisAngle(Y, st.f[3] + (rng() - 0.5) * (kind < 2 ? 0.35 : 0.1)); s.setScalar(sc);
-      if (inkOn()) { const wide = 0.93 + ((i * 0.618034 + kind * 0.31) % 1) * (kind < 2 ? 0.26 : 0.12); s.x *= wide; s.z *= wide; } // slim to stocky
+      const wide = 0.93 + ((i * 0.618034 + kind * 0.31) % 1) * (kind < 2 ? 0.26 : 0.12); s.x *= wide; s.z *= wide; // slim to stocky
       mesh.setMatrixAt(i, m.compose(P, q, s));
       const pick = (i * 0.754878 + 0.37) % 1;
-      mix.set([kind, rng(), st.team ?? 0, !inkOn() ? 0 : st.pat ?? (kind >= 2 ? 0 : pick < 0.4 ? 0 : pick < 0.53 ? 1 : pick < 0.66 ? 2 : pick < 0.8 ? 3 : pick < 0.88 ? 4 : 5)], i * 4);
+      mix.set([kind, rng(), st.team ?? 0, st.pat ?? (kind >= 2 ? 0 : pick < 0.4 ? 0 : pick < 0.53 ? 1 : pick < 0.66 ? 2 : pick < 0.8 ? 3 : pick < 0.88 ? 4 : 5)], i * 4);
       if (kind === 2) cheer.push({ m: m.clone(), ph: mix[i * 4 + 1], body, lod: grp.lod, color: st.tint || new THREE.Color('#D4AF37') });
       const shirt = st.shirt || st.tint || opts.palette[Math.floor(rng() * opts.palette.length)];
       const j = 0.9 + rng() * 0.2;
@@ -338,13 +337,12 @@ export function buildCrowd3d(seats, opts) {
   // pom-poms: one sphere per hand, in the squad's colour, a little metallic
   let poms = null;
   if (cheer.length) {
-    poms = new THREE.InstancedMesh(inkOn() ? pomGeometry() : new THREE.IcosahedronGeometry(0.34, 0), new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.35, flatShading: true, vertexColors: inkOn(), side: inkOn() ? THREE.DoubleSide : THREE.FrontSide }), cheer.length * 2);
+    poms = new THREE.InstancedMesh(pomGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.35, vertexColors: true, side: THREE.DoubleSide }), cheer.length * 2);
     // (a near-black school colour shakes gold poms: black ones vanish against the crowd)
     const gold = new THREE.Color('#D4AF37');
     cheer.forEach((c, i) => { const col = c.color.r + c.color.g + c.color.b < 0.12 ? gold : c.color; poms.setColorAt(i * 2, col); poms.setColorAt(i * 2 + 1, col); });
     poms.frustumCulled = false; poms.userData.dyn = true; g.add(poms);
     // like the fans, never at the lens
-    if (inkOn()) poms.material.flatShading = false;
     poms.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;'); };
   }
   const clipRow = (c, t) => { const k = C3.clipTable[c], f = Math.floor(Math.max(t, 0) * CROWD_FPS); return k.x + (k.z > 0.5 ? ((f % k.y) + k.y) % k.y : Math.min(f, k.y - 1)); };

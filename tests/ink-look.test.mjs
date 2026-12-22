@@ -1,4 +1,4 @@
-// The ink look (src/js/gl/look.js, ink-material.js, grade.js): the development switch, the outlines and team rims,
+// The ink look (src/js/gl/look.js, ink-material.js, grade.js): the outlines and team rims,
 // the impact panel, and proof that the look never reaches the simulation.
 import { FORCE_3D, ready3d, hqSettled, drain } from './helpers.mjs';
 
@@ -20,23 +20,21 @@ const playOut = (t) => G(t, () => {
 
 export const tests = [
   {
-    name: 'INK-01: the ink look is the default, ?look=old brings the earlier look back, and both play the same game',
+    name: 'INK-01: the 3D court only draws: the same seed plays the same game there and on the classic court',
     viewports: ['desktop'], initScript: FORCE_3D,
     async run(t) {
       await ready3d(t);
-      t.equal((await t.state()).gfx.look.style, 'ink', 'default style');
-      const ink = await playOut(t);
+      t.expect(await G(t, () => document.body.classList.contains('ink')), 'the ink menus are on');
+      const court3d = await playOut(t);
       await drain(t);
       const at = new URL(t.page.url());
-      at.searchParams.set('look', 'old');
+      at.searchParams.set('gl', '0');
       await t.page.goto(at.href);
-      await ready3d(t);
-      t.equal((await t.state()).gfx.look.style, 'old', '?look=old');
-      const old = await playOut(t);
-      await drain(t);
-      t.expect(ink.length > 200, 'the played stretch was recorded');
-      t.equal(ink, old, 'the same seed gives the same score, clock, ball and player positions in both looks');
-      t.equal(await G(t, () => [...window.__G3.players.values()].filter((p) => p.hull).length), 0, 'no outline shells in the old look');
+      await t.page.waitForFunction(() => !!window.__game, null, { timeout: 10000 });
+      t.expect((await t.state()).gfx.state !== 'ready', '?gl=0 plays on the classic court');
+      const classic = await playOut(t);
+      t.expect(court3d.length > 200, 'the played stretch was recorded');
+      t.equal(court3d, classic, 'the same score, clock, ball and player positions on both courts');
     },
   },
   {

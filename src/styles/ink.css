@@ -1,6 +1,6 @@
 /* The ink look's menus, scoreboard and pad: printed sheets on a slanted colour plate, headings hung like banners, and
-   buttons cut on the slant with a hard shadow. Everything hangs off body.ink (main.js), so ?look=old keeps the earlier
-   menus while the new look is being judged. Colours sit in the variables; the shapes are the same by night and day. */
+   buttons cut on the slant with a hard shadow. main.css holds the layout; the body.ink prefix (index.html) puts these
+   rules ahead of it. Colours sit in the variables; the shapes are the same by night and day. */
 body.ink {
   --panel: #181322; --card: #251D35; --text: #F6EFDF; --muted: #C6BBD0; --primary: #F2B632; --on-primary: #0F0B16; --line: #5C4F74;
   --accent: #FF9482; --ok: #6FDD98; --tag-bg: #3B3052; --tag-fg: #F6EFDF; --scrim: rgba(12, 8, 20, .42);

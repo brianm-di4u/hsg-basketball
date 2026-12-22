@@ -10,6 +10,7 @@ review scores and the weak spots are in `VISUAL-REPORT.md`; the study behind it 
 - **Tests:** `tests/ink-look.test.mjs` is new (INK-01 to INK-13). Two older tests changed with the look: android-02 expects Sound beside
   Pause on an upright phone with the 3D court, and S4-11 tries more places on a phone, where the camera now follows the player.
   Tests that only read positions skip the painting (`paint()` in `tests/helpers.mjs`), which saves many minutes without a graphics card.
+  The runner also waits for each test's queued 3D frames before it opens the next page. On GitHub's first run INK-08 timed out loading the gym behind INK-06's frames.
 - **Result (2026-12-22):** all 385 tests pass with the loose-ball fix in. S4-07 (both sizes) and S4-24 need a real graphics card, as they did
   on `main`, and are skipped on GitHub for that reason (`tests/ci-skip.json`). All 50 picture checks pass (`tools/gates.mjs`).
 - **By hand only:** `perf-gpu` with `--gpu --uncapped` still misses its title-screen target of 180 fps, as it did on `main`. The title draws

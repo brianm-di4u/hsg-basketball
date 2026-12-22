@@ -1228,7 +1228,7 @@ function menuHeroes(sc, key) {
   sides.forEach(([k, side], i) => {
     const T = team(k), roster = heroRoster(k, program), r = roster[inkOn() ? heroSlots(k)[i] : i === 0 ? 0 : 2] || roster[0];
     const x = 47 + (i === 0 ? -7.6 : 7.6), z = 26.5;
-    out.push({ pl: { idx: 300 + i, t: i, x, z, y: 0, vx: 0, vz: 0, act: sc === 'champion' ? (inkOn() ? 'idle' : 'celebrate') : i === 0 ? 'fold' : 'idle', stance: sc === 'champion' && inkOn() ? HERO_STANCES.champion[i] : null, smile: sc === 'champion' ? 1 : 0, actT: 0, meter: 0, lookAt: [47 + (i === 0 ? 2 : -2), 41.5] },
+    out.push({ pl: { idx: 300 + i, t: i, x, z, y: 0, vx: 0, vz: 0, act: sc === 'champion' ? (inkOn() ? 'idle' : 'celebrate') : i === 0 ? 'fold' : 'idle', stance: sc === 'champion' && inkOn() ? HERO_STANCES.champion[i] : null, smile: sc === 'champion' ? 1 : 0, actT: 0, meter: 0, lookAt: inkOn() ? [47, 43] : [47 + (i === 0 ? 2 : -2), 41.5] },
       r, kit: kitFor(T, side), home: side === 'home', user: false });
   });
   return out;

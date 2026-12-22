@@ -419,7 +419,7 @@ function keepApart(list, dt) {
     const lat = dx * rx + dz * rz, dep = Math.abs(dx * rz - dz * rx), key = Math.min(a.idx, b.idx) * 32 + Math.max(a.idx, b.idx), flip = a.idx < b.idx ? 1 : -1;
     let s = side.get(key); if (s == null || G3.snap || Math.abs(lat) > 0.8) { s = (lat < 0 ? -1 : 1) * flip; side.set(key, s); } s *= flip;
     const gap = 2.1 - s * lat, pace = Math.hypot((a.vx || 0) - (b.vx || 0), (a.vz || 0) - (b.vz || 0));
-    if (gap > 0) go(rx * s, rz * s, gap * Math.max(0, 1 - dep / 7) * Math.max(0, 1 - Math.max(0, pace - 5) / 8) * 0.8);
+    if (gap > 0) go(rx * s, rz * s, gap * Math.min(1, Math.max(0, 1.2 - dep / 7)) * Math.max(0, 1 - Math.max(0, pace - 5) / 8) * 0.9);
   }
   const e = G3.snap ? 1 : Math.min(1, dt * 6);
   list.forEach((it, i) => {
@@ -679,6 +679,7 @@ export function draw3d(scene, fx) {
   r.shadowMap.needsUpdate = true;
   if (G3.post) {
     const co = G3.camOverride, cinema = !!(co && !co.attract && co.focus);
+    if (inkOn()) { G3.renderer.toneMappingExposure = LOOK.preset.exposure * (cinema ? 1.16 : 1); LOOK.u.uInkCrowd.value = LOOK.preset.crowdDusk * (cinema ? 0.72 : 1); } // a replay is lit a little brighter
     if (cinema) G3.post.setCinema(true, (G3._focus || (G3._focus = new THREE.Vector3())).set(co.focus[0] - HL, 4.5, co.focus[1] - HW)); else G3.post.setCinema(false);
     G3.post.render(dt);
   } else r.render(G3.scene, G3.camera);

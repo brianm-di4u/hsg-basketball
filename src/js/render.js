@@ -209,7 +209,7 @@ function drawHud(c, v, P, scene) {
     c.globalAlpha = 1;
   }
   R.meterBox = null;
-  if (scene.meter) drawMeter(c, v, P, scene.meter);
+  if (scene.meter) drawMeter(c, v, P, scene.meter, scene); else R.gradeAt = null;
   if (scene.ftMeter) drawFTMeter(c, v, P, scene.ftMeter);
   if (scene.offscreen && !(is3d() && G3.camOverride)) offscreenArrow(c, v, P, scene.offscreen);
   if (scene.letterbox && !(inkOn() && v.portrait)) { const h = Math.round(v.H * 0.07); c.fillStyle = '#000'; c.fillRect(0, 0, v.W, h); c.fillRect(0, v.H - h, v.W, h); }
@@ -415,11 +415,25 @@ function drawBall(c, v, b) {
 }
 
 // Shot meter: a vertical bar beside the shooter. Marker shape + text label, not color alone.
-function drawMeter(c, v, P, mt) {
+// Where the grade of a shot goes: beside the shooter, over his head or on his other side, whichever covers the fewest
+// players. Chosen when it appears and kept, so it never hops about.
+function gradePlace(v, P, mt, scene, X, Y) {
+  const g = R.gradeAt; if (g && g.txt === mt.label) return g;
+  const sz = clamp(v.s * 1.15, 24, 38), w = sz * (mt.tag === 'CONTESTED' ? 2.5 : 1.9), h = sz * 2.1, q = P(mt.x, mt.z, mt.y + mt.h + 0.4);
+  const boxes = (scene.players || []).map((it) => { const f = P(it.pl.x, it.pl.z, it.pl.y || 0), t = P(it.pl.x, it.pl.z, (it.pl.y || 0) + it.r.height / 12), k = Math.abs(f.Y - t.Y); return { x: f.X - k * 0.25, y: t.Y, w: k * 0.5, h: k }; });
+  let best = null;
+  for (const [x, y] of [[X, Y], [q.X + q.s * 1.4, q.Y - h * 0.9], [q.X - w - Math.max(q.s * 1.4, 26), Y], [q.X - w - q.s * 1.4, q.Y - h * 0.9], [q.X - w / 2, q.Y - h - 34]]) {
+    const cx = clamp(x, 10, v.W - w - 10), cy = clamp(y, 20 + sz * 0.6, v.H - h);
+    const cost = boxes.reduce((n, b) => n + Math.max(0, Math.min(cx + w, b.x + b.w) - Math.max(cx - 6, b.x)) * Math.max(0, Math.min(cy + h - sz * 0.6, b.y + b.h) - Math.max(cy - sz * 0.6, b.y)), 0);
+    if (!best || cost < best.cost - 40) best = { x: cx, y: cy, cost, txt: mt.label };
+  }
+  return (R.gradeAt = best);
+}
+function drawMeter(c, v, P, mt, scene) {
   const q = P(mt.x, mt.z, mt.y + mt.h + 0.4);
   const h = clamp(q.s * 6.2, 150, 210), w = clamp(q.s * 1.5, 34, 46); // a bar to hit, not a sliver (S1-02; was 110 to 170 by 22 to 32)
   const X = clamp(q.X + Math.max(q.s * 1.4, 26), 8, v.W - w - 120), top = clamp(q.Y - h * 0.25, 12, v.H - h - 12);
-  if (!mt.v && mt.label) { label(c, X, top + h * 0.35, mt.label, v, 'left'); if (mt.tag) tagLabel(c, X, top + h * 0.35, mt.tag, v); return; } // after release: the grade, and whether the shot was open
+  if (!mt.v && mt.label) { const at = inkOn() ? gradePlace(v, P, mt, scene, X, top + h * 0.35) : { x: X, y: top + h * 0.35 }; label(c, at.x, at.y, mt.label, v, 'left'); if (mt.tag) tagLabel(c, at.x, at.y, mt.tag, v); return; } // after release: the grade, and whether the shot was open
   R.meterBox = { x: Math.round(X), y: Math.round(top), w: Math.round(w), h: Math.round(h) }; // for the tests
   c.fillStyle = 'rgba(20,18,31,0.88)'; c.beginPath(); c.roundRect(X - 3, top - 3, w + 6, h + 6, 5); c.fill();
   c.strokeStyle = '#FFF6E0'; c.lineWidth = 1.5; c.stroke();

@@ -83,6 +83,9 @@ import path from 'node:path';
 // "Graphics: 3D gym" through saved settings: the harness's software GL would otherwise keep the 2D court.
 export const FORCE_3D = () => { try { localStorage.setItem('hsg-hoops-v1', JSON.stringify({ v: 1, settings: { graphics: '3d' } })); } catch (e) { /* storage blocked */ } };
 
+// every test shares one browser: on a machine without a graphics card, frames a test leaves queued would hold up the next page
+export const drain = (t) => t.page.evaluate(() => { const r = window.__G3 && window.__G3.renderer; if (!r) return; const gl = r.getContext(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); });
+
 // streamed HQ art settles (or fails, or is off) before a capture: every frame shows the build the player gets
 export async function hqSettled(t) {
   await t.page.waitForFunction(() => { const h = window.__game.getState().gfx.hq; return h && !['off', 'loading'].includes(h.state); }, null, { timeout: 60000 });

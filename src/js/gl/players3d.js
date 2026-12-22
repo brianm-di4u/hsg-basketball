@@ -95,7 +95,7 @@ const KIT3_FRAG = `
 varying vec3 vRest; varying vec3 vZone;
 uniform vec3 uSkin, uJersey, uTrim, uShorts, uSock, uShoe, uHair, uStripe;
 uniform float uRef, uHairMix, uBand;
-uniform vec4 uHead; uniform vec3 uEye, uMouth, uHand, uBrow; uniform float uSmile;
+uniform vec4 uHead; uniform vec3 uEye, uMouth, uHand, uBrow; uniform float uSmile; uniform vec2 uLid;
 uniform sampler2D uNum; uniform vec3 uNumAt; // the number, printed on the cloth: x 1 when on, yz its height front and back
 uniform float uHairLo;                      // how far the hairline comes down the forehead
 uniform float uEdge;                        // width of the ink line along every edge of cloth
@@ -115,6 +115,32 @@ vec3 kitColor(vec3 p) {
   vec4 nt = texture2D(uNum, clamp(nq + 0.5, 0.0, 1.0)) * uNumAt.x * step(max(abs(nq.x), abs(nq.y)), 0.49); // sampled here, outside every branch
   vec3 kc = uSkin * vec3(0.86, 0.72, 0.7); // the lips; one exit through the bottom of the loop (a return in every branch drew an HLSL warning)
   do {
+#ifdef INK_FACE
+  // drawn eyes: an open almond with a heavy lid line, the same from any distance (the modelled lids sit half shut)
+  if ((z < 0.5 || (z > 8.5 && z < 12.5)) && p.z > uEye.z - 0.016 && abs(h - uEye.y) < 0.02) {
+    float ex = (abs(p.x) - uEye.x) / 0.0158, ey = h - uEye.y - uLid.y * (abs(p.x) - uEye.x), k = 1.0 - ex * ex;
+    if (k > 0.0) {
+      float hi = 0.0092 * uLid.x * sqrt(k), lo = -0.0066 * k;
+      if (ey < hi && ey > lo) {
+        vec2 ir = vec2(abs(p.x) - uEye.x, ey - 0.0012); float rr = length(ir);
+        if (length(vec2(p.x - sign(p.x) * uEye.x + 0.0021, ey - 0.0036)) < 0.0015) { kc = vec3(1.0); break; }
+        if (rr < 0.0034) { kc = vec3(0.01); break; }
+        if (rr < 0.0066) { kc = uHair * 0.4 + vec3(0.055, 0.03, 0.015); break; }
+        kc = vec3(0.86, 0.84, 0.8); break;
+      }
+      if (ey >= hi && ey < hi + 0.0032) { kc = uSkin * 0.1; break; }
+    }
+  }
+    // a drawn mouth when he is glad: an ink crescent with the teeth showing (over the skin and the modelled lips)
+    if ((z < 0.5 || (z > 12.5 && z < 13.5 && uRef < 0.5)) && uSmile > 0.05 && p.z > uMouth.z - 0.03) {
+      float sx = p.x / (0.017 + 0.011 * uSmile), sy = h - uMouth.y + 0.0325, q2 = sx * sx, open = 0.0098 * smoothstep(0.5, 1.0, uSmile);
+      if (q2 < 1.0) {
+        float top = 0.0085 * uSmile * q2, low = top - open * (1.0 - q2);
+        if (sy < top - 0.0009 && sy > low + 0.0009 && open > 0.002) { kc = sy < low + 0.0028 ? vec3(0.32, 0.08, 0.08) : vec3(0.88, 0.86, 0.82); break; }
+        if (sy < top + 0.0014 && sy > low - 0.0014) { kc = uSkin * 0.12; break; }
+      }
+    }
+#endif
   if (z < 0.5 && h > uHead.y - 0.09) {
     if (uHairMix > 0.0 && scalp(p)) {
       vec3 d = p - uHead.xyz; float back = clamp((0.04 - d.z) / 0.12, 0.0, 1.0);
@@ -215,7 +241,7 @@ function kitMaterial() {
     uSock: { value: new THREE.Color() }, uShoe: { value: new THREE.Color() }, uHair: { value: new THREE.Color() }, uStripe: { value: new THREE.Color() },
     uChest: { value: 0.19 }, uLight: { value: 0 }, uRef: { value: 0 }, uHairMix: { value: 1 }, uBand: { value: 0 },
     uHead: { value: new THREE.Vector4(0, 1.77, 0.03, 0.12) }, uEye: { value: new THREE.Vector3(0.032, 1.76, 0.1) },
-    uMouth: { value: new THREE.Vector3(0, 1.69, 0.1) }, uHand: { value: new THREE.Vector3(0.4, 0.95, 0) }, uBrow: { value: new THREE.Vector3(0.0028, 0.0018, 0.0042) }, uSmile: { value: 0 },
+    uMouth: { value: new THREE.Vector3(0, 1.69, 0.1) }, uHand: { value: new THREE.Vector3(0.4, 0.95, 0) }, uBrow: { value: new THREE.Vector3(0.0028, 0.0018, 0.0042) }, uSmile: { value: 0 }, uLid: { value: new THREE.Vector2(1, 0) },
     uBuild: { value: new THREE.Vector3() }, uNum: { value: null }, uNumAt: { value: new THREE.Vector3(0, 1.33, 1.35) }, uEdge: { value: inkOn() ? 0.0035 : 0 }, uHairLo: { value: 0 },
   };
   mat.userData.u = u;
@@ -230,8 +256,8 @@ function kitMaterial() {
         kitCut = false; diffuseColor.rgb = kitColor(vRest); if (kitCut) discard;
         float inkSkin = 1.0 - smoothstep(0.004, 0.02, distance(diffuseColor.rgb, uSkin));
         float inkFace = smoothstep(${hq ? 'uHead.y - 0.13, uHead.y - 0.1' : '1.58, 1.62'}, vRest.y);
-        inkLift = inkFace * inkSkin * 0.2;`); // (cheeks and eye sockets stay in the light: small patches of shade there read as bruises)
-      inkShader(sh, { pars: 'uniform vec3 uRim; uniform float uRimK;\n' + (hq ? KIT3_FRAG : KIT_FRAG), gloss: '(1.0 - kitRough)', skin: 'inkSkin', dots: '(1.0 - inkFace)', rim: 'uRim', rimK: 'uRimK' });
+        inkLift = inkFace * inkSkin * 0.2${hq ? ' + 0.34 * (1.0 - smoothstep(0.05, 0.12, abs(vRest.x))) * smoothstep(0.66, 0.74, vRest.y) * (1.0 - smoothstep(0.96, 1.04, vRest.y)) * smoothstep(-0.02, 0.03, vRest.z)' : ''};`); // (cheeks and eye sockets stay in the light: small patches of shade there read as bruises)
+      inkShader(sh, { pars: '#define INK_FACE\nuniform vec3 uRim; uniform float uRimK;\n' + (hq ? KIT3_FRAG : KIT_FRAG), gloss: '(1.0 - kitRough)', skin: 'inkSkin', dots: '(1.0 - inkFace)', rim: 'uRim', rimK: 'uRimK' });
     };
     mat.customProgramCacheKey = () => (hq ? 'kit3ink' : 'kit2ink');
     return mat;
@@ -291,6 +317,7 @@ function setKit(pm, kit, look) {
     const hsh = [...String(look.id || look.skin + look.hair + look.hairC)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
     const f = (k) => ((hsh >>> k) & 255) / 255;
     u.uBrow.value.set(0.0016 + 0.0026 * f(0), -0.0005 + 0.0032 * f(8), 0.0034 + 0.0018 * f(16));
+    u.uLid.value.set(0.8 + 0.3 * f(4), -0.1 + 0.3 * f(12)); // how open the eyes are, and how they slant
     // and their own build: lean guards to broad centres, a narrow or square jaw, a shorter or longer nose
     const big = (look.height || 0) >= 76 ? 0.004 : 0; // the tall ones carry more
     u.uBuild.value.set((pm.build === 'F' ? -0.004 : -0.005) + 0.012 * f(4) + big, -0.06 + 0.13 * f(12), -0.004 + 0.009 * f(20));
@@ -785,7 +812,7 @@ export function updatePlayer(pm, ctx) {
   { const step = d * Math.min(1, ctx.dt * 9), most = inkOn() ? 11 * ctx.dt : 99; st.head += ctx.snap ? d : Math.max(-most, Math.min(most, step)); } // a turn-around takes a quarter of a second, not a frame
   // yaw from body to the ball, for the head turn
   const toBall = Math.atan2(ctx.ballX - pl.x, ctx.ballZ - pl.z);
-  ctx.lookYaw = ctx.pin ? -ctx.pin.turn : Math.max(-0.9, Math.min(0.9, angDiff(st.head, toBall)));
+  ctx.lookYaw = ctx.pin ? -ctx.pin.turn : pl.lookAt && inkOn() ? 0 : Math.max(-0.9, Math.min(0.9, angDiff(st.head, toBall)));
   const sc = (ctx.r.height / 12) / MODEL_H;
   // the sim leaves the floor the tick a jumper starts: show the knee load first (the first 0.13 s rise eases in)
   // (the feet stay down 0.08 s, then the body catches the sim up by 0.22 s)
@@ -867,7 +894,7 @@ export function updatePlayer(pm, ctx) {
     T.set(-0.16, 1.98, 0.2).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'R', T, up * 0.85); pm.root.updateMatrixWorld(true);
     T.copy(pm.socket).applyMatrix4(pm.bones.hand_R.b.matrixWorld);
     const c = Math.cos(st.head), s = Math.sin(st.head); T.x += c * 0.5 - s * 0.05; T.z += -s * 0.5 - c * 0.05; T.y -= 0.22; // his left is (cos, -sin)
-    reachArm(pm, 'L', T, smooth(Math.min(1, f / 0.18))); pm.root.updateMatrixWorld(true);
+    reachArm(pm, 'L', T, st.mx ? smooth(st.mx.oneW || 0) : smooth(Math.min(1, f / 0.18))); pm.root.updateMatrixWorld(true);
   }
   // the follow-through: the shooting arm stays up toward the basket, wrist over, and the guide hand opens beside it
   if (clipPose && inkOn() && pl.act === 'shoot' && ctx.released) {

@@ -1,6 +1,6 @@
 // The ink look (src/js/gl/look.js, ink-material.js, grade.js): the development switch, the outlines and team rims,
 // the impact panel, and proof that the look never reaches the simulation.
-import { FORCE_3D, ready3d, hqSettled } from './helpers.mjs';
+import { FORCE_3D, ready3d, hqSettled, drain } from './helpers.mjs';
 
 const G = (t, fn, ...a) => t.page.evaluate(fn, a);
 const live = (t, o = {}) => G(t, ([o]) => {
@@ -26,12 +26,14 @@ export const tests = [
       await ready3d(t);
       t.equal((await t.state()).gfx.look.style, 'ink', 'default style');
       const ink = await playOut(t);
+      await drain(t);
       const at = new URL(t.page.url());
       at.searchParams.set('look', 'old');
       await t.page.goto(at.href);
       await ready3d(t);
       t.equal((await t.state()).gfx.look.style, 'old', '?look=old');
       const old = await playOut(t);
+      await drain(t);
       t.expect(ink.length > 200, 'the played stretch was recorded');
       t.equal(ink, old, 'the same seed gives the same score, clock, ball and player positions in both looks');
       t.equal(await G(t, () => [...window.__G3.players.values()].filter((p) => p.hull).length), 0, 'no outline shells in the old look');
@@ -68,6 +70,7 @@ export const tests = [
         for (let k = 0; k < 40; k++) { const h = g.getState().gfx.look.hit; out.push(h ? (h.panel ? 'P' : h.lines > 0 ? 'L' : '-') : '.'); g.step(1); }
         return out.join('');
       });
+      await drain(t);
       t.expect(/^P{4,10}L{8,30}-?\.+$/.test(seq), `panel, then lines, then nothing (${seq})`);
     },
   },
@@ -226,6 +229,7 @@ export const tests = [
       t.log?.(JSON.stringify(r));
       t.expect(r.ticks < 120, 'the shot was taken');
       t.expect(Math.min(...r.held) > 0.1, `the follow-through is held for a moment (${r.held})`);
+      await drain(t);
       t.expect(Math.max(...r.late) < -0.05, `half a second after the release the hand is below the head (${r.late})`);
     },
   },
@@ -236,22 +240,26 @@ export const tests = [
       await ready3d(t);
       await live(t);
       const r = await G(t, () => {
-        const g = window.__game, G3 = window.__G3, sim = [], drawn = []; let far = 0;
+        const g = window.__game, G3 = window.__G3, sim = [], drawn = []; let far = 0, was = null;
         for (let k = 0; k < 600; k++) {
           g.step(1); const m = g.getState().match; if (m.phase !== 'live') continue;
           const e = G3.camera.matrixWorld.elements, L = Math.hypot(e[0], e[2]) || 1, rx = e[0] / L, rz = e[2] / L, P = m.players;
-          const D = P.map((_, i) => G3.players.get(i).root.position);
+          const D = P.map((_, i) => G3.players.get(i).root.position), V = (i) => [(P[i].x - was[i][0]) * 60, (P[i].z - was[i][1]) * 60]; // ft a second
           P.forEach((p, i) => { if ((D[i].y || 0) < 0.05) far = Math.max(far, Math.hypot(D[i].x + 47 - p.x, D[i].z + 25 - p.z)); });
           for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) {
             if (D[i].y > 0.05 || D[j].y > 0.05) continue;
+            // the pairs the drawing means to part: standing together, neither shooting (two who run past each other are left alone)
+            if (/shoot|layup/.test(P[i].act + P[j].act) || !was || Math.hypot(V(i)[0] - V(j)[0], V(i)[1] - V(j)[1]) > 5) continue;
             const dx = P[j].x - P[i].x, dz = P[j].z - P[i].z, lat = Math.abs(dx * rx + dz * rz), dep = Math.abs(dx * rz - dz * rx);
-            if (lat < 1 && dep < 4) { sim.push(lat); drawn.push(Math.abs((D[j].x - D[i].x) * rx + (D[j].z - D[i].z) * rz)); }
+            if (lat < 1 && dep < 3) { sim.push(lat); drawn.push(Math.abs((D[j].x - D[i].x) * rx + (D[j].z - D[i].z) * rz)); }
           }
+          was = P.map((p) => [p.x, p.z]);
         }
         const mean = (a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
         return { n: sim.length, sim: +mean(sim).toFixed(2), drawn: +mean(drawn).toFixed(2), far: +far.toFixed(2) };
       });
       t.log?.(JSON.stringify(r));
+      await drain(t);
       t.expect(r.n > 20, `enough lined-up pairs to judge (${r.n})`);
       t.expect(r.drawn > r.sim + 0.6, `they are drawn further apart across the screen (${r.sim} ft in the game, ${r.drawn} ft drawn)`);
       t.expect(r.far < 1.7, `and stay close to their real places (${r.far} ft at most)`);

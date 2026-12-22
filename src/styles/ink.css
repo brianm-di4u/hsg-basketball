@@ -121,7 +121,7 @@ body.ink .sb-team:last-child .sb-name { padding: 0 6px 0 0; }
 body.ink .sb-score { font: 400 2.7rem/.86 var(--font-display); color: #FFF8E8; text-shadow: none; padding-top: 4px; }
 body.ink .sb-team.poss .sb-arrow { filter: none; border-left-color: #F2B632; }
 body.ink .sb-team .sb-fouls { padding-left: 4px; }
-body.ink .lamps i { border-radius: 0; background: #6A5A8C; box-shadow: none; } body.ink .lamps i.on { background: #FF7A62; box-shadow: none; }
+body.ink .lamps i { border-radius: 0; background: #8E7DB8; box-shadow: none; } body.ink .lamps i.on { background: #FF7A62; box-shadow: none; }
 body.ink .sb-mid { background: #F6EFDF; border: 0; border-radius: 0; box-shadow: none; transform: skewX(-8deg); }
 body.ink .sb-q { color: #4A3D5C; }
 body.ink .sb-clock, body.ink #sb.so .sb-clock { font: 400 2.1rem/.95 var(--font-display); letter-spacing: .03em; color: #0F0B16; text-shadow: none; }
@@ -209,3 +209,5 @@ body.ink .sb-crowd-l { font: 700 .82rem/1 var(--font-text); letter-spacing: .08e
 .hold-t b { padding: 6px 18px 2px; background: #0F0B16; color: #F6EFDF; font: 400 clamp(1.7rem, 4vw, 3.4rem)/1.05 var(--font-display); letter-spacing: .03em; text-align: center; transform: skewX(-9deg); }
 #hold i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) skewX(-9deg); padding: 8px 18px 2px; background: #F6EFDF; color: #0F0B16; font: 400 clamp(2rem, 5vw, 4rem)/1 var(--font-display); box-shadow: 5px 5px 0 #B8442E; }
 #hold p { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 7px 14px; background: #0F0B16; color: #F6EFDF; font: 700 1rem/1.3 var(--font-text); text-align: center; }
+/* the three difficulties stay on one row on a phone */
+@media (max-width: 560px) { body.ink .diffw .seg-l { flex-basis: 100%; } body.ink .diffw .seg-b { flex: 1 1 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; } }

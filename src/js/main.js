@@ -389,7 +389,10 @@ function toast(kind, title, text, quiet = false) { // quiet: the caller has alre
 // over a phone's touch controls a toast would hide the buttons: it sits just above them instead
 function placeToast() {
   const el = $('#toast'), pad = $('#pad'), docked = pad && pad.offsetHeight && getComputedStyle(pad).position !== 'absolute';
-  if (el) el.style.bottom = docked ? `${pad.offsetHeight + 14}px` : '';
+  if (!el) return;
+  // on a menu it goes to the top: the buttons are at the foot of the sheet
+  const menu = inkOn() && state.scene !== 'game' && state.scene !== 'shootout';
+  el.style.top = menu ? 'calc(12px + env(safe-area-inset-top))' : ''; el.style.bottom = menu ? 'auto' : docked ? `${pad.offsetHeight + 14}px` : '';
 }
 function nextToast() {
   const el = $('#toast'), t = toasts.shift();
@@ -1216,6 +1219,8 @@ function setSteam(t, m) {
 }
 function drawMatch(m, dt) {
   setSteam(steamFor(m), m);
+  // callouts drawn on the court start below the scoreboard and the announcer's note where those lie over it
+  if (inkOn() && R.fx.pops.length) { const top = R.cv ? R.cv.getBoundingClientRect().top : 0; R.clearTop = Math.max(0, ...['#sb', '#pa'].map((s) => $(s)).filter((el) => el && !el.hidden).map((el) => el.getBoundingClientRect().bottom - top)); }
   const ut = m.user.team;
   const players = m.p.map((pl) => {
     const T = m.teams[pl.t];

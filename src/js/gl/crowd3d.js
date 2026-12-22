@@ -282,7 +282,7 @@ export function buildCrowd3d(seats, opts) {
     // detail by distance: the first rows and the courtside people full, the middle rows lighter, the far rows and
     // upper tiers lightest
     const far = Math.hypot(st.f[0] * 0.5, st.f[2], st.f[1] * 2);
-    const lod = kind >= 2 ? (medium ? 1 : 0) : far > (medium ? 28 : 55) ? 2 : medium || far > 36 ? 1 : 0;
+    const lod = kind >= 2 ? (medium ? 1 : 0) : far > (medium ? 28 : inkOn() && opts.arena ? 50 : 55) ? 2 : medium || far > (inkOn() && opts.arena ? 31 : 36) ? 1 : 0; // (the arena seats twice the crowd, and its first rows are drawn twice for their outlines)
     // (ink) outlines on the benches, coaches and cheer squad, and on the front rows where there is power to spare
     const line = inkOn() && opts.tier !== 'low' && (kind >= 2 || (!medium && lod === 0));
     const key = build + lod + (line ? 'L' : '');

@@ -160,9 +160,10 @@ export function inkPaint(mat, o = {}) {
         float k = max(dot(reflectedLight.indirectDiffuse, vec3(0.3333)), 0.001), q = k * 4.0;
         float st = mix(k, (floor(q) + smoothstep(0.3, 0.7, fract(q))) / 4.0, 0.45);
         reflectedLight.indirectDiffuse *= uInkGain * max(st, k * 0.6) / k * mix(uInkShade * 1.9, vec3(1.0), smoothstep(0.08, 0.7, k));
+        reflectedLight.indirectDiffuse += uInkShade * ${(o.floor ?? 0).toFixed(2)} * (1.0 - smoothstep(0.0, 0.25, k)); // (walls the bake left black)
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.1, 0.1, 0.17) + uInkSteamC * 0.05, uInkSteam);
       }`);
   };
-  mat.customProgramCacheKey = () => `paint|${o.brush ?? ''}|${o.dusk ?? ''}|${o.key || ''}`;
+  mat.customProgramCacheKey = () => `paint|${o.brush ?? ''}|${o.dusk ?? ''}|${o.floor ?? ''}|${o.key || ''}`;
   return mat;
 }

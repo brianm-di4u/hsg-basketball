@@ -12,7 +12,7 @@ import { netGeometry, makeNetSim } from './net3d.js';
 import { GLOW } from './post.js';
 import { addShell } from './venue-hq.js';
 import { LOOK, inkOn } from './look.js';
-import { inkify, inkHullMaterial, inkLines, hullGeometry, INK_BRUSH } from './ink-material.js';
+import { inkify, inkPaint, inkHullMaterial, inkLines, hullGeometry, INK_BRUSH } from './ink-material.js';
 // emitters are brighter than white so the bloom pass picks them out (and only them)
 const glow = (k = 1) => new THREE.Color(GLOW * k, GLOW * k, GLOW * k);
 
@@ -552,7 +552,7 @@ function mergeStatic(root) {
 }
 
 // ---------------------------------------------------------------- the camera side (reverse angles only)
-function nearSide(arena, home, away, atlas, palette, rng) {
+function nearSide(arena, home, away, atlas, palette, rng, wallTex) {
   const g = new THREE.Group(), seats = [];
   const stepM = new THREE.MeshStandardMaterial({ color: arena ? C('#23252F') : C('#8E6640'), roughness: 0.6 });
   const riserM = new THREE.MeshStandardMaterial({ color: arena ? C('#1F4FB8') : C('#6B4A2E'), roughness: 0.8 });
@@ -565,6 +565,13 @@ function nearSide(arena, home, away, atlas, palette, rng) {
   }
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(160, 90), new THREE.MeshStandardMaterial({ color: arena ? C('#1A1E2C') : C('#9A8E7C'), roughness: 0.8 })); // darker than the floor, so a replay keeps the court brightest
   wall.position.set(0, 45, z0 + rows * rd + 1); wall.rotation.y = Math.PI; g.add(wall);
+  if (inkOn() && !arena) { // seen only in replays: the same painted block and school bands as the other walls, under dimmer light
+    const paint = (hex, k, o = {}) => { const m = new THREE.MeshBasicMaterial({ color: C(hex).multiplyScalar(k), ...o }); inkPaint(m, { brush: 0.28, dusk: LOOK.preset.wallDusk, key: 'near' }); return m; };
+    let map = null; if (wallTex) { map = wallTex.clone(); map.repeat.set(160 / 5.33, 90 / 5.33); map.needsUpdate = true; }
+    wall.material = paint('#E4DED0', 0.3, { map });
+    const band = (y, h, hex) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(160, h), paint(hex, 0.42)); b.position.set(0, y, wall.position.z - 0.05); b.rotation.y = Math.PI; g.add(b); };
+    band(rows * rh + 4.6, 3.2, contrast(home.colors.primary, '#111111') < 2.2 ? home.colors.secondary : home.colors.primary); band(rows * rh + 8, 1.2, home.colors.secondary);
+  }
   mergeStatic(g);
   const crowd = makeCrowd(seats, atlas, palette, rng);
   crowd.material.uniforms.uLight.value = arena ? 0.36 : 0.54;
@@ -741,10 +748,11 @@ export function buildVenue(v, opts) {
     // a second ribbon on the lower-bowl fascia, in the game camera's view
     const rt2 = rt.clone(); rt2.needsUpdate = true; rt2.repeat.set(3, 1);
     const ribbon2 = new THREE.Mesh(new THREE.PlaneGeometry(SIDE, 2.6), new THREE.MeshBasicMaterial({ map: rt2, toneMapped: false, color: glow(0.6) }));
-    ribbon2.position.set(0, 2.2, -(HW + 11.6)); ribbon2.userData.dyn = true; g.add(ribbon2);
+    ribbon2.position.set(0, 2.2, -(HW + (inkOn() ? 10.4 : 11.6))); // (in front of the first row's shins, which cut into the words)
+    ribbon2.userData.dyn = true; g.add(ribbon2);
     // a lit navy kick board from the floor to the ribbon (the step face under it read as a black band)
     const kick = new THREE.Mesh(new THREE.PlaneGeometry(SIDE, 0.95), new THREE.MeshBasicMaterial({ color: C('#1E2C5C') }));
-    kick.position.set(0, 0.46, -(HW + 11.55)); kick.userData.dyn = true; g.add(kick);
+    kick.position.set(0, 0.46, -(HW + (inkOn() ? 10.35 : 11.55))); kick.userData.dyn = true; g.add(kick);
     ribbon.userData.twin = ribbon2;
     // the far-side apron between the court and the stands: painted navy, lit by the court's spill (it read as a
     // black band behind the benches)
@@ -794,7 +802,7 @@ export function buildVenue(v, opts) {
   mergeStatic(g);
   // the camera side: stands, crowd and a back wall that only reverse angles see (replays, close-ups, the title
   // sweep). The broadcast camera sits where these stands would be, so they are shown only for those cameras.
-  const near = nearSide(arena, home, away, atlas, palette, rng);
+  const near = nearSide(arena, home, away, atlas, palette, rng, wallTex);
   near.g.visible = false; g.add(near.g);
   if (inkOn()) {
     // everything still on a plain material takes the cartoon light (the floor, the glass and the emitters keep theirs)

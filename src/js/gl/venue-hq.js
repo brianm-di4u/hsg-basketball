@@ -67,7 +67,7 @@ export function addShell(g, shell, home, floorMat, wallTex, C) {
       m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.indirectDiffuse += lightMapTexel.rgb * lightMapIntensity * RECIPROCAL_PI;', 'reflectedLight.indirectDiffuse += lightMapTexel.rgb * lightMapIntensity * RECIPROCAL_PI + vec3(0.09);'); };
       m.customProgramCacheKey = () => 'arenaFloorLit';
     }
-    if (inkOn() && name !== 'lamp') inkPaint(m, { brush: name === 'ceiling' || name === 'steel' ? 0.12 : 0.28, dusk: name === 'surround' ? 0 : LOOK.preset.wallDusk, key: shell.kind === 'arena' && (name === 'seat' || name === 'step' || name === 'wall') ? 'lit' : '' });
+    if (inkOn() && name !== 'lamp') inkPaint(m, { floor: name === 'wall' && shell.kind !== 'arena' ? 0.16 : 0, brush: name === 'ceiling' || name === 'steel' ? 0.12 : 0.28, dusk: name === 'surround' ? 0 : LOOK.preset.wallDusk, key: shell.kind === 'arena' && (name === 'seat' || name === 'step' || name === 'wall') ? 'lit' : '' });
     o.material = m;
     o.userData.hq = true;
   });

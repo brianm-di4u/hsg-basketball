@@ -681,7 +681,7 @@ function stand(pm, pin) {
   pm.root.updateMatrixWorld(true);
   for (const s of ['L', 'R']) { reachArm(pm, s, to.set(...S[s][2]).applyMatrix4(pm.root.matrixWorld), 1); pm.root.updateMatrixWorld(true); aimHand(pm, s, S[s][3], S[s][4]); }
   if (S.ball && pin.ball) {
-    if (!pm.held) { pm.held = pin.ball.clone(true); pm.held.children.forEach((c) => c.scale.setScalar(1.035)); pm.held.scale.setScalar(0.3); // (its outline is drawn for the far camera: thinner this close)
+    if (!pm.held) { pm.held = pin.ball.clone(true); pm.held.children.forEach((c) => { c.scale.setScalar(1.035); c.material = new THREE.MeshBasicMaterial({ color: c.material.color, side: THREE.BackSide }); }); pm.held.scale.setScalar(0.3); // (its outline is drawn for the far camera: thinner this close)
       pm.held.rotation.set(0.4, 0.6, 0.2); pm.root.add(pm.held); }
     pm.held.visible = true; pm.held.position.set(...S.ball); if (pm.held.material !== pin.ball.material) pm.held.material = pin.ball.material;
   }

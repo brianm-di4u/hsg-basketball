@@ -51,6 +51,8 @@ body.reduced.ink .btn { transition: none; }
 body.ink .card, body.ink:not(.theme-light) .card { background: var(--card); border: 2px solid var(--line); border-radius: 0; }
 body.ink .card.ok { border-color: var(--ok); } body.ink .card.bad { border-color: var(--accent); }
 body.ink .card.fact { border-left: 8px solid var(--primary); }
+body.ink .pennant { position: relative; }
+body.ink .pennant::before { content: ''; position: absolute; inset: 0; background: var(--tc2); clip-path: polygon(evenodd, 0 0, 100% 0, 100% 72%, 50% 100%, 0 72%, 0 0, 5px 5px, calc(100% - 5px) 5px, calc(100% - 5px) calc(72% - 3px), 50% calc(100% - 6px), 5px calc(72% - 3px), 5px 5px); } /* a black school banner on a dark card needs its edge */
 body.ink .card.next { border-color: var(--edge); border-width: 3px; }
 body.ink .tcard, body.ink:not(.theme-light) .tcard { border: 2px solid var(--line); border-radius: 0; padding-left: 28px; color: var(--text); background: linear-gradient(104deg, var(--tc) 0 15px, var(--tc2) 15px 19px, transparent 19.6px) var(--card); }
 body.ink .tcard:hover { border-color: var(--edge); }

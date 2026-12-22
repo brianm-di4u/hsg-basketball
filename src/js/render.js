@@ -187,8 +187,8 @@ function drawHud(c, v, P, scene) {
     if (v.portrait && /^\+\d/.test(p.text)) continue; // phones: the score bug and the card say it; a +3 would sit on the board
     const q = P(p.x, p.z, p.y);
     if (q.X < 0 || q.X > v.W || q.Y < 0 || q.Y > v.H || q.vis === false) continue; // its rim or player is off screen
-    const Y = clamp(q.Y - p.t * q.s * 2.2, 40, v.H - 30);
     const size = T(clamp(q.s * (p.big ? 1.6 : 1.05), p.big ? 26 : 17, p.big ? 54 : 34));
+    const Y = clamp(q.Y - p.t * q.s * 2.2, inkOn() ? Math.max(40, (R.clearTop || 0) + size * 0.72 + 6) : 40, v.H - 30);
     c.font = `400 ${Math.round(size * 1.25)}px "Bebas Neue", "Arial Black", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.globalAlpha = Math.min(1, 2.2 - p.t * 1.7);
     const w = c.measureText(p.text).width, half = w / 2 + size * 0.4 + 4;

@@ -128,8 +128,10 @@ function init(stage) {
   const hull = new THREE.Mesh(new THREE.SphereGeometry(0.4, 20, 14), new THREE.MeshBasicMaterial({ color: 0x120a06, side: THREE.BackSide }));
   hull.scale.setScalar(1.14); G3.ball.add(hull);
   if (inkOn()) { inkify(G3.ball.material, { gloss: '0.4', dots: '0.8', rim: 'vec3(1.0, 0.8, 0.5)', rimK: '0.55', key: 'ball' }); hull.material.color.set(INK);
-    // on a phone the outline is wider than the ball's own gap to the floor: drawn a little nearer, it is never cut off by the boards
-    hull.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + 0.5, 1.0); gl_Position.z = nearer.z / nearer.w * gl_Position.w;'); };
+    // on a phone the outline is wider than the ball's own gap to the floor: drawn just as much nearer as it is wide, it is never cut off by
+    // the boards and never eats into the ball
+    G3.ballNear = { value: 0 };
+    hull.material.onBeforeCompile = (sh) => { sh.uniforms.uNear = G3.ballNear; sh.vertexShader = 'uniform float uNear;\n' + sh.vertexShader; sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + uNear, 1.0); gl_Position.z = nearer.z / nearer.w * gl_Position.w;'); };
   }
   // soft contact shadows under players and the ball (one instanced draw)
   const sc = document.createElement('canvas'); sc.width = sc.height = 64;
@@ -330,7 +332,7 @@ function ensureVenue(v, canSwap) {
 // the room's own light for players, the ball and the floor's clear coat; people and effects stay out of it
 function attachCrowd3d(v, players) {
   const V = G3.venue, girls = !!(v && v.home && v.home.roster && String(v.home.roster[0] && v.home.roster[0].id).includes('girls'));
-  const o = { tier: G3.tier, palette: V.palette, girls, dim: inkOn() ? LOOK.preset.crowdDim : V.arena ? 0.58 : 0.62 };
+  const o = { tier: G3.tier, arena: V.arena, palette: V.palette, girls, dim: inkOn() ? LOOK.preset.crowdDim : V.arena ? 0.58 : 0.62 };
   // the benches wear the kits their teams play in tonight (home whites included)
   const kits = {};
   for (const it of players || []) if (it.kit && kits[it.pl.t] == null) kits[it.pl.t] = it.kit;
@@ -571,7 +573,7 @@ export function draw3d(scene, fx) {
   else G3.trailFx.clear();
   G3.vents.update(G3.time, G3.camera, G3.renderer, G3.tier, !!scene.noVents, Math.max(scene.steam || 0, LOOK.steam));
   // the ball's dark outline keeps about 1.5 px on screen at any distance
-  if (ball && B.visible) { const q = project(B.position.x + HL, B.position.z + HW, B.position.y); const rpx = Math.max(1, q.s * 0.4 * B.scale.x); B.children[0].scale.setScalar(1 + (inkOn() ? 2.6 : 1.6) / rpx); }
+  if (ball && B.visible) { const q = project(B.position.x + HL, B.position.z + HW, B.position.y); const rpx = Math.max(1, q.s * 0.4 * B.scale.x); const k = 1 + (inkOn() ? 2.6 : 1.6) / rpx; B.children[0].scale.setScalar(k); if (G3.ballNear) G3.ballNear.value = 0.4 * B.scale.x * Math.sqrt(k * k - 1) + 0.03; }
   // hoops: cloth net, rim flash and board shake on a make, rim shake on iron, shot clocks
   const V3 = G3.venue;
   // looking down the court, the near hoop stands between the camera and the play: ghost it
@@ -592,7 +594,7 @@ export function draw3d(scene, fx) {
     h.netSim.update(dt, bl);
     if (G3.noFlash) h.flash = 0;
     h.flash = Math.max(0, h.flash - dt * 6); h.shake = Math.max(0, h.shake - dt * 2.5);
-    const rm = h.rim.material; rm.emissive.copy(rm.userData.baseEmissive).lerp(new THREE.Color(3.4, 1.4, 0.5), h.flash);
+    const rm = h.rim.material; rm.emissive.copy(rm.userData.baseEmissive).lerp(inkOn() ? new THREE.Color(2.4, 1.25, 0.16) : new THREE.Color(3.4, 1.4, 0.5), h.flash);
     h.rim.position.y = h.rimBaseY + Math.sin(G3.time * 42) * h.shake * 0.07;
     h.g.position.z = Math.sin(G3.time * 31) * h.shake * 0.05;
     const sc = m && m.rules && m.rules.shotClock ? (m.clock.shotOff ? '--' : String(Math.ceil(Math.max(0, m.clock.shot - 0.001)))) : '';

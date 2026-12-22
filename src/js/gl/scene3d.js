@@ -246,7 +246,7 @@ function frameCamera(dt, scene) {
   const edgeV = 24 - 11 * (G3.rimZoom || 0);
   // phones, on defence: the basket under attack is the one behind you, so the frame slides back until it stands above the pad
   const back = vert && inkOn() && scene.defend ? 1 : 0; G3.backV = G3.snap || scene.reduced ? back : (G3.backV || 0) + (back - (G3.backV || 0)) * Math.min(1, dt * 2.6);
-  const nearV = edgeV - 6 * G3.backV, lo = vert > 0 ? nearV : edgeV, hi = COURT.L - (vert < 0 ? nearV : edgeV); // (no closer in under the basket you attack: the men trailing a drive fall out of the picture and leave more bare floor, 39% against 26%)
+  const nearV = edgeV - 6 * G3.backV, lo = vert > 0 ? nearV : edgeV, hi = COURT.L - (vert < 0 ? nearV : edgeV); // (no closer in under the basket you attack, and no tighter than 13 below: the men trailing a drive fall out of the picture and leave more bare floor)
   let goal = vert ? Math.max(lo, Math.min(hi, scene.camX ?? HL)) : clampCam3(scene.camX ?? HL);
   // a horizontal dead zone: small moves of the play leave the camera still, so the frame stops swimming
   if (!vert && !G3.snap) { const dz = f.span * 0.06, c = G3.camGoal ?? goal; goal = goal > c + dz ? goal - dz : goal < c - dz ? goal + dz : c; }
@@ -266,7 +266,7 @@ function frameCamera(dt, scene) {
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
     const near = inkOn() && portrait, zoom = G3.rimZoom || 0, yaw = near ? 0.85 * zoom : 0;
     const pitch = (portrait ? 32 - (near ? 13 * zoom : 0) : 26) * Math.PI / 180, hf = 2 * Math.atan(Math.tan((fov * Math.PI / 180) / 2) * (G3.W / G3.H));
-    const D = (near ? 12.3 + 2.2 * (G3.backV || 0) : portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (near ? 0.42 : 0.3) * zoom);
+    const D = (near ? 13 + 1.5 * (G3.backV || 0) : portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (near ? 0.42 : 0.3) * zoom);
     const tx = G3.camX - HL + vert * ((portrait ? 3 : 4) - 5 * (G3.backV || 0)); let tz = G3.camZ * (portrait ? 0.85 - 0.35 * (G3.backV || 0) : 0.5); // (on defence it also swings less to the side, so the basket stays in frame)
     if (near) { // the ball and the player you control never leave the sides of the narrow picture (the ball wins if both cannot fit)
       const px0 = Math.max(-CAM_WALL, Math.min(CAM_WALL, tx - vert * Math.cos(pitch) * D)); let s = 0;

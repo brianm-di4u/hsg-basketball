@@ -150,7 +150,9 @@ tests.push({
     };
     let plates = 0, clear = 0;
     const found = [];
-    for (const x of [34, 40, 46, 52, 58, 64, 70]) for (const z of [0, 3, 6, 9, 12, 14, 16, 18, 20, 22, 25, 30]) {
+    // (the phone's camera follows the player, so there the two meet only in a small patch by the near end of the table: look closer at it)
+    const phone = t.viewport === 'mobile', xs = phone ? [30, 32, 34, 36, 38, 40, 46, 52, 58, 64, 70] : [34, 40, 46, 52, 58, 64, 70];
+    for (const x of xs) for (const z of [0, ...(phone ? [1, 2] : []), 3, 6, 9, 12, 14, 16, 18, 20, 22, 25, 30]) {
       const b = await read(x, z);
       if (!b || !b.sign) continue;
       // b is the padded box (4 px each side and above); the marker itself is inside it

@@ -202,12 +202,12 @@ function inkFloor(mat) {
         { // painted light: three warm pools down the court with a soft brushed edge, cooler boards between and beyond
           vec3 px = (inkQ.x - vec3(-30.0, 0.0, 30.0)) / 15.0; float pz = inkQ.y / 20.0;
           float pool = max(exp(-px.x * px.x - pz * pz), max(exp(-px.y * px.y - pz * pz), exp(-px.z * px.z - pz * pz)));
-          pool = smoothstep(0.3, 0.52, pool + (inkNoise(vec3(inkQ.x * 0.3, 3.0, inkQ.y * 0.8)) - 0.5) * 0.16);
-          diffuseColor.rgb *= mix(vec3(0.74, 0.66, 0.8), vec3(1.1, 1.07, 1.0), pool);
+          pool = smoothstep(0.3, 0.52, pool + (inkNoise(vec3(inkQ.x * 0.3, 3.0, inkQ.y * 0.8)) - 0.5) * 0.05);
+          diffuseColor.rgb *= mix(vec3(0.93, 0.88, 0.92), vec3(1.1, 1.07, 1.02), pool);
           // wear: scuffs where the game is played, thickest in front of each basket
           float busy = exp(-pow((abs(inkQ.x) - 32.0) / 15.0, 2.0) - pow(inkQ.y / 15.0, 2.0)) + 0.25;
           float scuff = smoothstep(0.63, 0.78, inkNoise(vec3(inkQ.x * 2.6, 5.0, inkQ.y * 0.7))) * smoothstep(0.4, 0.7, inkNoise(vec3(inkQ.x * 0.35, 11.0, inkQ.y * 0.35)));
-          diffuseColor.rgb *= 1.0 - 0.13 * scuff * busy;
+          diffuseColor.rgb *= 1.0 - 0.04 * scuff * busy;
           // the varnish mirrors each player: at this spot of floor the eye meets a point y feet up their body
           for (int i = 0; i < 12; i++) {
             if (i >= uMirN) break;
@@ -783,7 +783,7 @@ export function buildVenue(v, opts) {
     for (let k = 1; k <= 6; k++) {
       const hair = rng() < 0.5 ? 0 : 2;
       // (ink) no two neighbours alike: jerseys, long-sleeved warm-ups and full sweats, in the team's two colours
-      const w = inkOn() ? (k + ti) % 3 : 0;
+      const w = inkOn() ? [0, 1, 0, 0, 2, 0][(k + ti * 2) % 6] : 0; // (mostly the uniform, so a bench reads as the team)
       bench.push({ f: [s * (15 + k * 2.0), 0, -(HW + 5.6), inkOn() ? (((k * 7) % 5) - 2) * 0.13 : 0], k: 3, team: ti, shirt: w === 2 ? sc2 : jc, pants: w === 2 ? jc : sc2,
         style: [w ? 2 : 0, w === 2 ? 1 : 0, inkOn() ? [0, 2, 0, 1, 0, 3][(k * 5 + ti) % 6] : hair, 1], pat: w === 1 ? 1 : w === 2 ? 3 : 0, row: 0 });
     }

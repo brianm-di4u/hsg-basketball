@@ -10,6 +10,7 @@
 // the shot meter, layup or dunk by the sim's shot type, pass, steal, block, celebrations) crossfaded in and out.
 // Display only: nothing here feeds back into the rules.
 /* global THREE */
+import { inkOn } from './look.js';
 
 export const MASKS = {};
 export const BONES19 = ['hips', 'spine', 'chest', 'neck', 'head', 'clavicle_L', 'clavicle_R', 'upperarm_L', 'upperarm_R', 'forearm_L', 'forearm_R',
@@ -105,6 +106,16 @@ function airPose() {
   set('thigh_L', -0.5, 0, 0.1); set('thigh_R', -0.18, 0, -0.1); set('shin_L', 0.85, 0, 0); set('shin_R', 0.5, 0, 0); set('foot_L', 0.45, 0, 0); set('foot_R', 0.45, 0, 0);
   set('spine', 0.12, 0, 0); set('upperarm_L', -0.35, 0, 0.55); set('upperarm_R', -0.35, 0, -0.55); set('forearm_L', -0.75, 0, 0.1); set('forearm_R', -0.75, 0, -0.1);
   return p;
+}
+
+// a jump shot in the air: the clip only crouches, so the legs straighten as the body climbs and hang long with the toes
+// down, then soften again near the floor; once the ball is gone the guide hand falls away from the shooting hand
+let _long = null;
+function longShot(p, y, post) {
+  if (!_long) { const e = new THREE.Euler(), q = (x, yy, z) => new THREE.Quaternion().setFromEuler(e.set(x, yy, z, 'YXZ'));
+    _long = { thigh_L: q(-0.16, 0, 0.05), thigh_R: q(0.02, 0, -0.05), shin_L: q(0.3, 0, 0), shin_R: q(0.16, 0, 0), foot_L: q(0.55, 0, 0), foot_R: q(0.6, 0, 0), upperarm_L: q(-1.15, 0, 0.5), forearm_L: q(-0.9, 0, 0.15) }; }
+  const w = 0.9 * smooth(clamp(y / 0.9, 0, 1)), a = 0.8 * smooth(clamp((post - 0.12) / 0.3, 0, 1));
+  for (const n in _long) p.q[n].slerp(_long[n], n.includes('arm') ? a : w);
 }
 
 // ---------------------------------------------------------------- the per-player blend tree
@@ -229,6 +240,7 @@ export function mix(st, ctx, scale) {
       }
     } else t = (mk.start || 0) + M.oneTime;
     sampleClip(clip, t, tmp);
+    if (inkOn() && M.oneName === 'jumper' && air) longShot(tmp, ctx.airY ?? pl.y ?? 0, ctx.released ? M.post || 0 : 0);
     // the sim flies the body (pl.y); the clip only crouches it
     if (air || mk.noLift) tmp.dy = Math.min(0, tmp.dy);
     const mask = clip.mask === 'upper' ? UPPER : clip.mask === 'armR' ? ARM_R : ALL;

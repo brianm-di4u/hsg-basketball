@@ -130,4 +130,39 @@ export const tests = [
       t.equal(await s({ q: 3, t: 40, score: [50, 47] }), -1, 'nor in the third quarter');
     },
   },
+  {
+    name: 'INK-08: on an upright phone the basket under attack stays in the picture on defence too',
+    viewports: ['mobile'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      for (const side of [1, 0]) {
+        const r = await G(t, ([side]) => {
+          const g = window.__game, G3 = window.__G3, m = g.getState().match, at = (x) => (m.dir[side] > 0 ? 94 - x : x);
+          g.act('give', side, 0); g.act('place', side, 0, at(24), 25);
+          for (let k = 0; k < 90; k++) { const s = g.getState().match; if (s.phase !== 'live' || s.poss !== side) break; g.step(1); }
+          const s = g.getState().match, q = G3.P(m.dir[side] > 0 ? 88.75 : 5.25, 25, 10); // the ring's own height
+          return { poss: s.poss, X: q.X, Y: q.Y, vis: q.vis, W: innerWidth, H: innerHeight };
+        }, side);
+        t.expect(r.vis && r.X > 0 && r.X < r.W && r.Y > 40 && r.Y < r.H * 0.8, `side ${side}: the ring is on the screen (${JSON.stringify(r)})`);
+      }
+    },
+  },
+  {
+    name: 'INK-09: a note on the screen fades while the ball is behind it, and comes back',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      const r = await G(t, () => {
+        const g = window.__game, el = document.querySelector('#pa'), out = {}, G3 = window.__G3;
+        document.querySelector('#pa-k').textContent = 'Test'; document.querySelector('#pa-t').textContent = 'A note over the court.'; el.hidden = false;
+        const put = (x, y) => { el.style.cssText = `left:${x}px;top:${y}px;right:auto;bottom:auto`; g.step(1); return el.classList.contains('aside'); };
+        const b = g.getState().match.ball, q = G3.P(b.x, b.z, b.y), X = q.X, Y = q.Y;
+        out.over = put(Math.round(X - 40), Math.round(Y - 20)); out.away = put(X > innerWidth / 2 ? 10 : innerWidth - 300, innerHeight - 90);
+        el.style.cssText = ''; el.hidden = true; return out;
+      });
+      t.expect(r.over, 'over the ball: it steps aside'); t.expect(!r.away, 'clear of the ball: it is shown');
+    },
+  },
 ];

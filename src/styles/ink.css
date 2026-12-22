@@ -59,6 +59,17 @@ body.ink .tcard:hover { border-color: var(--edge); }
 body.ink .tcard.sel, body.ink:not(.theme-light) .tcard.sel { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), 4px 4px 0 var(--drop); }
 body.ink .tc-txt b { font: 400 1.3rem/1 var(--font-display); letter-spacing: .04em; }
 body.ink .tag { border-radius: 0; transform: skewX(-9deg); }
+/* the exhibition's cards: the name on one line, the colours beside the mascot, so every option fits an 800 px screen */
+@media (min-width: 900px) {
+  body.ink .pickers .tcard, body.ink:not(.theme-light) .pickers .tcard { min-height: 46px; padding: 3px 6px 3px 25px; gap: 7px; }
+  body.ink .pickers .crest { width: 28px; height: 28px; } body.ink .pickers .tc-txt b { font-size: 1.12rem; letter-spacing: .02em; white-space: nowrap; }
+  body.ink .pickers .tc-txt { line-height: 1.15; row-gap: 0; } body.ink .pickers .tc-txt > span:not(.tc-col):not(.tag) { flex-basis: auto; }
+  body.ink .pickers .tcard.sel::after { margin-left: auto; font-size: 1rem; }
+  body.ink .panel.setup > h2 { font-size: 2.6rem; margin-bottom: 8px; } body.ink .panel.setup .tgrid { margin-bottom: 6px; }
+}
+/* rows fade out above the pinned buttons instead of being cut through */
+body.ink #screen.more .panel.setup > .row.end { border-top: 0; }
+body.ink #screen.more .panel.setup > .row.end::after { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 34px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
 body.ink .tab { font: 400 1.3rem/1 var(--font-display); letter-spacing: .05em; padding-top: 12px; border: 0; margin: 0; transform: skewX(-7deg); }
 body.ink .tab[aria-selected="true"] { background: var(--primary); color: var(--on-primary); }
 body.ink .tabs { border-bottom: 3px solid var(--edge); }
@@ -110,11 +121,12 @@ body.ink .sb-team:last-child .sb-name { padding: 0 6px 0 0; }
 body.ink .sb-score { font: 400 2.7rem/.86 var(--font-display); color: #FFF8E8; text-shadow: none; padding-top: 4px; }
 body.ink .sb-team.poss .sb-arrow { filter: none; border-left-color: #F2B632; }
 body.ink .sb-team .sb-fouls { padding-left: 4px; }
-body.ink .lamps i { border-radius: 0; background: #40345A; box-shadow: none; } body.ink .lamps i.on { background: #FF7A62; box-shadow: none; }
+body.ink .lamps i { border-radius: 0; background: #6A5A8C; box-shadow: none; } body.ink .lamps i.on { background: #FF7A62; box-shadow: none; }
 body.ink .sb-mid { background: #F6EFDF; border: 0; border-radius: 0; box-shadow: none; transform: skewX(-8deg); }
 body.ink .sb-q { color: #4A3D5C; }
 body.ink .sb-clock, body.ink #sb.so .sb-clock { font: 400 2.1rem/.95 var(--font-display); letter-spacing: .03em; color: #0F0B16; text-shadow: none; }
 body.ink .sb-shot { color: #0B5763; text-shadow: none; } body.ink .sb-shot.low { color: #A8230F; text-shadow: none; }
+body.ink .sb-shot { text-align: center; }
 body.ink .sb-crowd { border-radius: 0; background: #CDBFA6; } body.ink .sb-crowd i { background: #B8442E; }
 body.ink #sb.steam .sb-mid { background: #F2B632; }
 body.ink #sb .sb-goal { justify-self: center; background: #181322; padding: 3px 14px 2px; transform: skewX(-8deg); }
@@ -146,6 +158,13 @@ body.ink #coach-tip, body.ink #coach-skip, body.ink #pa, body.ink #toast { borde
 body.ink .coach-dot { border-radius: 0; width: 13px; height: 13px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #F2B632; }
 
 body.ink.replay #pa { visibility: hidden; } /* the note waits: on a phone it stood in front of the hoop */
+/* The announcer's note keeps off the play: a lower third in the corner on a wide screen, one slim strip under the
+   scoreboard on a phone, and it fades while the ball or the basket under attack is behind it (main.js paAside). */
+body.ink #pa { transition: opacity .12s; } body.ink #pa.aside { opacity: 0; }
+@media (min-width: 900px) and (min-height: 521px) { body.ink.gl:has(#pad[hidden]) #pa { top: auto; bottom: 18px; left: 20px; transform: none; max-width: 400px; text-align: left; } }
+@media (max-width: 600px) { body.ink #pa { top: 5px; padding: 3px 10px 2px; line-height: 1.25; text-align: left; box-shadow: 3px 3px 0 #B8442E; } body.ink #pa b { display: inline; margin-right: 8px; } }
+/* while the 3D gym loads, a dark sheet instead of the flat court */
+body.ink.wait3d[data-scene="title"] #cv { opacity: 0; }
 
 /* ---------- phones ---------- */
 @media (max-width: 899px) { body.ink .panel.setup > .row.end { margin-bottom: -8px; box-shadow: none; } }
@@ -169,3 +188,4 @@ body.ink[data-scene="champion"] #sb { display: none; }
 body.ink.heroes .champ-panel > h2 { font-size: 2.9rem; }
 body.ink.heroes[data-scene="champion"] #screen { padding-top: calc(42vh + var(--sa-t)); background: none; }
 body.ink.heroes .champ-panel .pennant, body.ink.heroes .champ-panel > .crest { display: none; }
+.nb { white-space: nowrap; }

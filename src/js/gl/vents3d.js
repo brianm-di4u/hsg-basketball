@@ -3,6 +3,7 @@
 // players' action: out of bounds, so they never cover the ball or a player. Off on the lowest quality tier and under
 // reduced motion. A few dozen points in one draw call: the cost is not measurable next to the venue.
 /* global THREE */
+import { inkOn } from './look.js';
 
 // Court feet (x along the court, z across it) of the vents: the far corners and the baselines, all out of bounds.
 export const VENT_SPOTS = [[-3.5, -4.5], [97.5, -4.5], [-6.5, 7], [100.5, 43]];
@@ -45,7 +46,7 @@ export function makeVents(HL, HW) {
         const sway = Math.sin(t * 5 + i * 1.7) * 0.9 * t;
         pos[i * 3] = vx - HL + sway; pos[i * 3 + 1] = 0.4 + t * RISE; pos[i * 3 + 2] = vz - HW + Math.cos(t * 4 + i) * 0.6 * t;
         size[i] = (SIZE[0] + (SIZE[1] - SIZE[0]) * t) * (1 + BOOST_SIZE * boost);
-        alpha[i] = ALPHA * (1 + BOOST_ALPHA * boost) * breathe * Math.pow(Math.sin(Math.PI * t), 1.3);
+        alpha[i] = ALPHA * (inkOn() ? 0.34 + 0.9 * boost : 1 + BOOST_ALPHA * boost) * breathe * Math.pow(Math.sin(Math.PI * t), 1.3);
       }
       if (drawn !== n) { geo.setDrawRange(0, n); drawn = n; }
       geo.attributes.position.needsUpdate = geo.attributes.aSize.needsUpdate = geo.attributes.aAlpha.needsUpdate = true;

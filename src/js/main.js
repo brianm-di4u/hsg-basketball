@@ -10,7 +10,7 @@ import { challenge } from './challenges.js';
 import { R, initRender, resize, draw, pop, burst, shake, netHit, rimHit, confetti, is3d, setLook } from './render.js';
 import { inkOn, readStyle } from './gl/look.js';
 import { G3, load3d, pickTier, info3d, glProbe, resize3d, setTier, animCtl, hit, impact, lastDunker } from './gl/scene3d.js';
-import { startHQ, hqInfo } from './gl/hq.js';
+import { startHQ, hqInfo, HQ } from './gl/hq.js';
 import { CREST_KEYS, crestURL } from './art.js';
 import { I, pollGamepad, initInput, initTouch, setEnabled, drain, cancelHeld } from './input.js';
 import { AU, unlock, play, setVolume, setOn, setAmbience, setMusic, setMusicTrack, setScene, setPaused, setCrowd, setTension, duck, suspendAudio, audioList, audioRender } from './audio.js';
@@ -207,7 +207,7 @@ function start3d() {
   state.gl = { renderer: probe.renderer, software: probe.software };
   if (probe.software && state.settings.graphics !== '3d') return; // Auto: keep the classic court on software GL
   const st = $('#stage').getBoundingClientRect();
-  state.busy3d = true;
+  state.busy3d = true; document.body.classList.add('wait3d');
   G3.onLost = () => { document.body.classList.remove('gl'); R.snap = true; R.key = ''; layout(); drawFrame(0); };
   // a restored context starts the 3D view over on a fresh canvas, after a short delay
   G3.onRestored = () => setTimeout(() => {
@@ -218,13 +218,13 @@ function start3d() {
     start3d();
   }, 300);
   load3d($('#stage'), pickTier(st.width, st.height)).then(() => {
-    state.busy3d = false;
+    state.busy3d = false; document.body.classList.remove('wait3d');
     if (G3.state === 'ready') {
       document.body.classList.toggle('gl', is3d()); layout(); if (R.v) resize3d(R.v.W, R.v.H, window.devicePixelRatio || 1); R.snap = true;
       startHQ(G3.renderer, { tier: G3.tier, software: probe.software && state.settings.graphics !== '3d' }); // high-quality art streams in behind the lite gym
     }
     wantLoop(); drawFrame(0);
-  }).catch(() => { state.busy3d = false; R.use3d = false; document.body.classList.remove('gl'); wantLoop(); drawFrame(0); }); // any 3D start-up fault leaves the classic court
+  }).catch(() => { state.busy3d = false; R.use3d = false; document.body.classList.remove('gl', 'wait3d'); wantLoop(); drawFrame(0); }); // any 3D start-up fault leaves the classic court
 }
 
 
@@ -308,6 +308,7 @@ function paTick(m) {
   if (pa.fives && !(state.coach && state.coach.cur)) { announce(pa.fives); pa.fives = ''; } // a first-run tip owns the live region while it shows: the fives are read once it clears (C4-09)
   if (pa.left > 0) {
     pa.left -= DT;
+    if (inkOn() && m.phase === 'live' && pa.text.includes('\n')) pa.left = Math.min(pa.left, 0.9); // the fives are for the tip: once the ball is in play the court is worth more
     if (pa.left <= 0) { paHide(); if (pa.rival && !pa.rivalSaid) { pa.rivalSaid = true; paSay(`${pa.rival}.`, 'Rivalry game'); if (!(state.coach && state.coach.cur)) announce(`Rivalry game. ${pa.rival}.`); } return; } // a rivalry is named once, after the starting fives
     const cc = $('#coach'); $('#pa').style.marginTop = cc && !cc.hidden ? `${cc.offsetHeight + 8}px` : ''; // a first-run tip sits above it
   }
@@ -715,6 +716,20 @@ function wakeTitle() {
   titleActiveAt = performance.now();
   if (titleIdle) { titleIdle = false; if (state.scene === 'title') wantLoop(); }
 }
+// The detailed players, gyms and motion stream in behind the plain ones. The ink look waits for them (a few seconds at
+// most) instead of showing the stand-ins: no posed player in the menus, and the tip-off holds until the teams are ready.
+const HOLD_MAX = 7;
+const artPending = () => inkOn() && (state.busy3d === true || (is3d() && HQ.state === 'loading'));
+function artHold(dt) {
+  const m = state.match;
+  if (state.scene !== 'game' || !m || m.phase !== 'tipoff' || !artPending() || (state.holdT || 0) > HOLD_MAX) {
+    state.holdT = 0; if (state.holding) { state.holding = false; paHide(); }
+    return false;
+  }
+  state.holdT = (state.holdT || 0) + dt;
+  if (!state.holding && state.holdT > 0.5) { state.holding = true; const el = $('#pa'); if (el) { $('#pa-k').textContent = 'One moment'; $('#pa-t').textContent = 'The teams are taking the floor.'; el.hidden = false; } }
+  return true;
+}
 function loopNeeded() {
   if (IN_PLAY.has(state.scene) && !state.paused) return true;
   if (state.scene === 'title' && state.demo && !reducedMotion() && !titleIdle) return true;
@@ -731,7 +746,7 @@ function frame(ts) {
   try {
     const dt = Math.min(0.25, Math.max(0, (ts - last) / 1000)); last = ts;
     if (state.replay) stepReplay(dt);
-    else if (!state.paused) {
+    else if (!state.paused && !artHold(dt)) {
       acc += dt; let n = 0; while (acc >= DT && n < 30 && !state.replay) { stepOnce(); acc -= DT; n++; } if (n >= 30) acc = 0;
       if (state.replayPending && state.match && state.match.time - state.replayPending.at > 0.7 && state.scene === 'game') startReplay();
     }
@@ -1067,7 +1082,7 @@ function matchEvents(m) {
       case 'andone': impact('andone', e.i); pop('AND ONE!', m.p[e.i].x, 8, m.p[e.i].z, '#5FD38A', true); break;
       case 'fouledout': pop('FOULED OUT', m.ball.x, 8, m.ball.z, '#FFB4A8'); announce('A player has fouled out.'); break;
       case 'tip': play('squeak'); break;
-      case 'airball': pop('AIRBALL', m.ball.x, 6, m.ball.z, '#FFB4A8'); play('sigh', { pan: panAt(m, m.ball.x) }); state.lastShot = 0; break;
+      case 'airball': pop('AIRBALL', m.ball.x, inkOn() ? 9.5 : 6, m.ball.z, '#FFB4A8'); play('sigh', { pan: panAt(m, m.ball.x) }); state.lastShot = 0; break;
       case 'gather': if (isUserBall(m, e.i)) { play('meter', { p: 0 }); meterAcc = 0; } break;
       case 'shot': state.mineGrade = isUserBall(m, e.i) && !m.user.auto ? m.user.meterLabel : ''; // the grade of your own shot, for the basket it may make (S1-04)
         if (isUserBall(m, e.i)) { state.mineShotAt = m.time; haptic('release'); state.shotTag = m.ball.shot && !m.user.auto ? (m.ball.shot.contest >= OPEN_AT ? 'OPEN' : 'CONTESTED') : null; }
@@ -1149,30 +1164,44 @@ function posed(k, i, side, act, pin, slot = 0) {
 }
 // The title's player: beside the menu slab on a wide screen, under the card on an upright phone.
 function titleHero() {
-  if (!is3d() || !inkOn() || R.reduced || !R.v) return [];
+  if (!is3d() || !inkOn() || R.reduced || !R.v || artPending()) return [];
   const port = R.v.portrait, key = (state.season && state.season.school) || state.pick.home || 'hot-springs';
   if (!port && R.v.W < 900) return [];
   return [posed(key, 0, 'home', 'idle', port ? { x: 0.34, y: -0.2, k: 0.66, turn: -0.3, stance: 'ball' } : { x: 0.46, y: 0.78, k: 1.08, turn: -0.34, stance: 'ball' })];
 }
 const HERO_ROSTERS = new Map();
+// Two players who don't look alike for the menus: neither with a shaved head if the team can help it.
+function heroSlots(key, not = null) {
+  const five = heroRoster(key, (state.season && state.season.program) || state.pick.program || 'boys').slice(0, 8), hairy = five.filter((r) => r.look.hair !== 'buzz' && r.look.hair !== 'short');
+  const pool = hairy.length > 1 ? hairy : five, a = pool.find((r) => !not || (r.look.hair !== not.look.hair && r.look.skin !== not.look.skin)) || pool[0];
+  const b = pool.find((r) => r !== a && r.look.hair !== a.look.hair && r.look.skin !== a.look.skin) || pool.find((r) => r !== a) || a;
+  return [five.indexOf(a), five.indexOf(b)];
+}
+// how the pair stands on each screen
+const HERO_STANCES = { select: ['ball', 'cross'], hub: ['cross', 'hips'], roster: ['hips', 'ball'], seasonSetup: ['raise', 'cross'], challenges: ['ball', 'hips'], trophies: ['trophy', 'hips'], champion: ['trophy', 'raise'] };
 function heroRoster(key, program) {
   const k = key + '|' + program;
   if (!HERO_ROSTERS.has(k)) HERO_ROSTERS.set(k, makeRoster(key, program, team(key).cls, 1));
   return HERO_ROSTERS.get(k);
 }
 function menuHeroes(sc, key) {
+  if (artPending()) return [];
   if (heroBand(sc)) { // upright phones: two players in the band above the sheet (ink.css .heroes)
-    const H = R.v.H, champ = sc === 'champion', top = champ ? H * 0.13 : 18, k = champ ? 0.44 : 250 / H, y = 1 - 2 * top / H;
+    const H = R.v.H, champ = sc === 'champion', top = champ ? H * 0.17 : 18, k = champ ? 0.44 : 250 / H, y = 1 - 2 * top / H;
     if (!champ) G3.camOverride = { attract: true, p: [47, 7, 40], t: [47, 4.5, 10], fov: 40 };
     const two = sc === 'select' ? [[state.pick.home || key, 'home'], [state.pick.away || 'lakeside', 'away']] : [[key, 'home'], [key, 'home']];
-    return two.map(([s, side], i) => posed(s, i, side, champ ? 'celebrate' : 'idle', { x: i === 0 ? -0.46 : 0.46, y, k, turn: i === 0 ? 0.4 : -0.4, stance: champ ? null : i === 0 ? 'cross' : 'hips' }, i === 0 ? 0 : 2));
+    const first = heroSlots(two[0][0]), slot = [first[0], two[0][0] === two[1][0] ? first[1] : heroSlots(two[1][0], heroRoster(two[0][0], (state.season && state.season.program) || state.pick.program || 'boys')[first[0]])[0]];
+    const st = (HERO_STANCES[sc] || HERO_STANCES.hub).map((q) => (!champ && (q === 'trophy' || q === 'raise') ? 'hips' : q)); // (arms up need the room only the champion screen has)
+    return two.map(([s, side], i) => posed(s, i, side, 'idle', { x: i === 0 ? -0.46 : 0.46, y, k, turn: i === 0 ? 0.4 : -0.4, stance: st[i] }, slot[i]));
   }
   if (is3d() && inkOn() && !R.reduced && R.v && !R.v.portrait && HERO_SCENES.includes(sc) && sc !== 'champion') { // a wide screen: one each side of the sheet, as large as the margin allows
     const W = R.v.W, H = R.v.H, side = (W - Math.min(W - 32, 880) - 40) / 2; if (side < 110) return [];
-    const k = Math.min(1.12, (side + 40) * 2.5 / H), x = 1 - side / W, y = Math.min(0.62, -0.98 + 2 * k * 1.02);
+    const k = Math.min(1.05, side * 2.35 / H), x = 1 - side / W, y = Math.min(0.62, -0.98 + 2 * k * 1.02);
     G3.camOverride = { attract: true, p: [47, 7, 44], t: [47, 5.5, 20], fov: 40 };
     const two = sc === 'select' ? [[state.pick.home || key, 'home'], [state.pick.away || 'lakeside', 'away']] : [[key, 'home'], [key, 'home']];
-    return two.map(([s, sd], i) => posed(s, i, sd, 'idle', { x: i === 0 ? -x : x, y, k, turn: i === 0 ? 0.42 : -0.42, stance: i === 0 ? 'ball' : 'cross' }, i === 0 ? 0 : 2));
+    const first = heroSlots(two[0][0]), slot = [first[0], two[0][0] === two[1][0] ? first[1] : heroSlots(two[1][0], heroRoster(two[0][0], (state.season && state.season.program) || state.pick.program || 'boys')[first[0]])[0]];
+    const st = HERO_STANCES[sc] || HERO_STANCES.hub;
+    return two.map(([s, sd], i) => posed(s, i, sd, 'idle', { x: i === 0 ? -x : x, y, k, turn: i === 0 ? 0.42 : -0.42, stance: st[i] }, slot[i]));
   }
   if (!is3d() || R.reduced || (R.v && R.v.portrait) || !['select', 'hub', 'roster', 'champion', 'seasonSetup', 'challenges', 'trophies'].includes(sc)) return [];
   const program = (state.season && state.season.program) || state.pick.program || 'boys';
@@ -1182,9 +1211,9 @@ function menuHeroes(sc, key) {
   G3.camOverride = { attract: true, ...cam };
   const out = [];
   sides.forEach(([k, side], i) => {
-    const T = team(k), roster = heroRoster(k, program), r = roster[i === 0 ? 0 : 2] || roster[0];
+    const T = team(k), roster = heroRoster(k, program), r = roster[inkOn() ? heroSlots(k)[i] : i === 0 ? 0 : 2] || roster[0];
     const x = 47 + (i === 0 ? -7.6 : 7.6), z = 26.5;
-    out.push({ pl: { idx: 300 + i, t: i, x, z, y: 0, vx: 0, vz: 0, act: sc === 'champion' ? 'celebrate' : i === 0 ? 'fold' : 'idle', actT: 0, meter: 0, lookAt: [47 + (i === 0 ? 2 : -2), 41.5] },
+    out.push({ pl: { idx: 300 + i, t: i, x, z, y: 0, vx: 0, vz: 0, act: sc === 'champion' ? (inkOn() ? 'idle' : 'celebrate') : i === 0 ? 'fold' : 'idle', stance: sc === 'champion' && inkOn() ? HERO_STANCES.champion[i] : null, actT: 0, meter: 0, lookAt: [47 + (i === 0 ? 2 : -2), 41.5] },
       r, kit: kitFor(T, side), home: side === 'home', user: false });
   });
   return out;
@@ -1285,8 +1314,21 @@ function drawMatch(m, dt) {
   } else if (G3.camOverride && G3.camOverride.attract) { G3.camOverride = null; R.snap = true; }
   if (state.scene === 'title') players.push(...titleHero());
   padMeter(meter);
-  draw({ m, venue: venueOf(m), dt, camX, camZ: m.ball.z, players, ball: m.ball, meter, ftMeter, offscreen, passTo, cheer, cheerTeam: state.cheerTeam, cheerAge: state.cheerAt && state.cheerAt.m === m ? m.time - state.cheerAt.t : null, cheerX: state.cheerAt ? state.cheerAt.x : null, perfect, slam, vertical: verticalDir(m) });
+  // on an upright phone the camera drops back when the other side attacks: their basket is the one behind you
+  const defend = ut >= 0 && (m.phase === 'live' || m.phase === 'dead' || m.phase === 'ft') && (m.ball.state === 'shot' && m.ball.shot ? m.ball.shot.team : m.poss) === 1 - ut;
+  const held = (state.holdT || 0) > 0 && state.scene === 'game'; // still waiting for the detailed players: an empty court
+  draw({ m, venue: venueOf(m), dt, camX, camZ: m.ball.z, defend, players: held ? [] : players, ball: held ? null : m.ball, meter, ftMeter, offscreen, passTo, cheer, cheerTeam: state.cheerTeam, cheerAge: state.cheerAt && state.cheerAt.m === m ? m.time - state.cheerAt.t : null, cheerX: state.cheerAt ? state.cheerAt.x : null, perfect, slam, vertical: verticalDir(m) });
+  paAside(m);
   updateScoreboard();
+}
+// The note steps aside while the ball or the basket under attack is behind it.
+function paAside(m) {
+  const el = $('#pa'); if (!el || el.hidden || !is3d() || !inkOn()) return;
+  if (G3.camOverride) { el.classList.add('aside'); return; }
+  const l = el.offsetLeft - 14, t = el.offsetTop - 14, r = l + el.offsetWidth + 28, b = t + el.offsetHeight + 28;
+  const at = (x, z, y) => { const q = G3.P(x, z, y); return q.vis !== false && q.X > l && q.X < r && q.Y > t && q.Y < b; };
+  const side = m.ball.state === 'shot' && m.ball.shot ? m.ball.shot.team : m.poss, live = m.phase === 'live';
+  el.classList.toggle('aside', live && (at(m.ball.x, m.ball.z, m.ball.y) || (side >= 0 && (at(rimFor(m.dir[side]), 25, 10) || at(rimFor(m.dir[side]), 25, 12.5)))));
 }
 
 const STEAM_GAP = 1.1, STEAM_FASTER = 0.15, CHEER_BASE = 0.1, CHEER_STEP = 0.1, CHEER_MAX = 0.7; // seconds between wisps at no gauge and the cut for each gauge step; the crowd's lift at no gauge, per step and at most

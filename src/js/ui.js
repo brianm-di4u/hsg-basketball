@@ -266,7 +266,7 @@ export function championScreen(st) {
     <div class="pennant" aria-hidden="true"><span>STATE</span><span>CHAMPS</span></div>
     ${crest(t, 96)}
     <h2>State champions!</h2>
-    <p class="big">${esc(t.short)} ${esc(t.mascot)} · ${progLabel(S.program)} · Class ${esc(S.cls)}</p>
+    <p class="big">${esc(t.short)} ${esc(t.mascot)} · ${progLabel(S.program)} · <span class="nb">Class ${esc(S.cls)}</span></p>
     <p>Won the state final at ${esc(FINALS.name)}, ${esc(FINALS.city)}. Season record ${S.w}-${S.l}.</p>
     <p class="fine">Your season is a game result, not a real title. A banner has been added to your Trophy Room.</p>
     <div class="row end">${btn('trophies', 'Trophy Room')}${btn('hub', 'Continue', { cls: 'primary' })}</div>

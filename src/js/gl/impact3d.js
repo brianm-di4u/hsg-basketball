@@ -20,7 +20,7 @@ float h1(float n) { return fract(sin(n * 91.7) * 4375.5); }
 void main() {
   vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = (atan(p.y, p.x) / 6.28318 + 0.5) * 36.0, f = fract(a);
   float n = mix(h1(floor(a) + uSeed), h1(mod(floor(a) + 1.0, 36.0) + uSeed), f * f * (3.0 - 2.0 * f));
-  float R = 0.92 * (1.0 - pow(1.0 - uT, 3.0)), w = 0.16 * (1.0 - uT) * (0.55 + 0.9 * n), d = abs(r - R + w * 0.5);
+  float R = 0.92 * (1.0 - pow(1.0 - uT, 3.0)), w = 0.075 * (1.0 - uT) * (0.7 + 0.6 * n), d = abs(r - R + w * 0.5);
   if (d > w * 0.5 + 0.012) discard;                       // a brushed band with an inked edge, thinning as it runs out
   gl_FragColor = vec4(d > w * 0.5 - 0.006 ? uK : uC, 1.0);
 }`;

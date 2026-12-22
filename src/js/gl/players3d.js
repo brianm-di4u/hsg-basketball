@@ -5,7 +5,7 @@
 import { COURT } from '../court.js';
 import { mix, makePose, blendPose, MASKS } from './anim-mixer.js';
 import { solveLegs, reachArm } from './ik.js';
-import { inkOn, rimColor } from './look.js';
+import { LOOK, inkOn, rimColor } from './look.js';
 import { inkShader, inkify, inkHullMaterial } from './ink-material.js';
 
 const TAU = Math.PI * 2;
@@ -97,13 +97,14 @@ uniform vec3 uSkin, uJersey, uTrim, uShorts, uSock, uShoe, uHair, uStripe;
 uniform float uRef, uHairMix, uBand;
 uniform vec4 uHead; uniform vec3 uEye, uMouth, uHand, uBrow;
 uniform sampler2D uNum; uniform vec3 uNumAt; // the number, printed on the cloth: x 1 when on, yz its height front and back
+uniform float uHairLo;                      // how far the hairline comes down the forehead
 uniform float uEdge;                        // width of the ink line along every edge of cloth
 float kitRough; bool kitCut; // kitCut: the pixel is outside the garment; a discard inside the function left its return value unset (an HLSL warning on D3D)
 // painted hair: a hairline high at the brow, dropping toward the nape; clear of the ears
 bool scalp(vec3 p) {
   vec3 d = p - uHead.xyz;
   float back = clamp((0.04 - d.z) / 0.12, 0.0, 1.0);                    // 0 at the brow, 1 at the back
-  float line = 0.046 - 0.11 * back - 0.044 * smoothstep(0.046, 0.073, abs(d.x)) * (1.0 - back);
+  float line = 0.046 - uHairLo * (1.0 - back) - 0.11 * back - 0.044 * smoothstep(0.046, 0.073, abs(d.x)) * (1.0 - back);
   bool ear = abs(d.x) > 0.072 && d.y < 0.015 && back < 0.75;
   return d.y > line && !ear && length(d) < 0.2;
 }
@@ -117,7 +118,7 @@ vec3 kitColor(vec3 p) {
   if (z < 0.5 && h > uHead.y - 0.09) {
     if (uHairMix > 0.0 && scalp(p)) {
       vec3 d = p - uHead.xyz; float back = clamp((0.04 - d.z) / 0.12, 0.0, 1.0);
-      float line = 0.046 - 0.11 * back - 0.044 * smoothstep(0.046, 0.073, abs(d.x)) * (1.0 - back);
+      float line = 0.046 - uHairLo * (1.0 - back) - 0.11 * back - 0.044 * smoothstep(0.046, 0.073, abs(d.x)) * (1.0 - back);
       if (uBand > 0.5 && d.y - line < 0.016) { kitRough = 0.9; { kc = uStripe; break; } }        // headband
       kitRough = 0.9; { kc = mix(uSkin, uHair, uHairMix); break; }
     }
@@ -215,7 +216,7 @@ function kitMaterial() {
     uChest: { value: 0.19 }, uLight: { value: 0 }, uRef: { value: 0 }, uHairMix: { value: 1 }, uBand: { value: 0 },
     uHead: { value: new THREE.Vector4(0, 1.77, 0.03, 0.12) }, uEye: { value: new THREE.Vector3(0.032, 1.76, 0.1) },
     uMouth: { value: new THREE.Vector3(0, 1.69, 0.1) }, uHand: { value: new THREE.Vector3(0.4, 0.95, 0) }, uBrow: { value: new THREE.Vector3(0.0028, 0.0018, 0.0042) },
-    uBuild: { value: new THREE.Vector3() }, uNum: { value: null }, uNumAt: { value: new THREE.Vector3(0, 1.33, 1.35) }, uEdge: { value: inkOn() ? 0.0035 : 0 },
+    uBuild: { value: new THREE.Vector3() }, uNum: { value: null }, uNumAt: { value: new THREE.Vector3(0, 1.33, 1.35) }, uEdge: { value: inkOn() ? 0.0035 : 0 }, uHairLo: { value: 0 },
   };
   mat.userData.u = u;
   const hq = P3.hq, V = hq ? KIT3_VERT : KIT_VERT;
@@ -228,7 +229,8 @@ function kitMaterial() {
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         kitCut = false; diffuseColor.rgb = kitColor(vRest); if (kitCut) discard;
         float inkSkin = 1.0 - smoothstep(0.004, 0.02, distance(diffuseColor.rgb, uSkin));
-        float inkFace = smoothstep(${hq ? 'uHead.y - 0.13, uHead.y - 0.1' : '1.58, 1.62'}, vRest.y);`);
+        float inkFace = smoothstep(${hq ? 'uHead.y - 0.13, uHead.y - 0.1' : '1.58, 1.62'}, vRest.y);
+        inkLift = inkFace * inkSkin * 0.2;`); // (cheeks and eye sockets stay in the light: small patches of shade there read as bruises)
       inkShader(sh, { pars: 'uniform vec3 uRim; uniform float uRimK;\n' + (hq ? KIT3_FRAG : KIT_FRAG), gloss: '(1.0 - kitRough)', skin: 'inkSkin', dots: '(1.0 - inkFace)', rim: 'uRim', rimK: 'uRimK' });
     };
     mat.customProgramCacheKey = () => (hq ? 'kit3ink' : 'kit2ink');
@@ -278,7 +280,8 @@ function setKit(pm, kit, look) {
   u.uChest.value = pm.build === 'F' ? 0.18 : 0.21;
   u.uRef.value = kit.ref ? 1 : 0;
   u.uHairMix.value = look.hair === 'buzz' ? 0.72 : 1;
-  u.uBand.value = look.band ? 1 : 0;
+  u.uBand.value = look.band && !inkOn() ? 1 : 0; // (ink: a real band over the hair, dressPlayer)
+  u.uHairLo.value = inkOn() ? hairLow(pm) : 0;
   if (pm.meta) {
     const c = pm.meta.headCenter; u.uHead.value.set(c[0], c[1], c[2], pm.meta.headRadius);
     if (pm.meta.eye) u.uEye.value.set(...pm.meta.eye);
@@ -331,13 +334,15 @@ function loft(rows, cols, at) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+// (the ink look brings the hairline down a little, further on the girls' teams: a high one read as a shaved head)
+const hairLow = (pm) => (pm.build === 'F' ? 0.013 : 0.005);
 const lump = (x, y, z, f) => Math.sin(x * f) * Math.sin(y * f + 1.3) * Math.sin(z * f + 0.6);
 // hair over the skull: `grow` metres at the crown, thinning to nothing at the hairline; `bump` and `f` give it curl
-const hairCap = (grow, bump, f, rows = 12, cols = 22) => loft(rows, cols, (u, a) => {
+const hairCap = (grow, bump, f, rows = 12, cols = 22, low = 0, comb = 0) => loft(rows, cols, (u, a) => {
   const e = Math.PI * (0.5 - u * 0.72), cy = Math.sin(e), ch = Math.cos(e), x = Math.sin(a) * ch, z = Math.cos(a) * ch;
   const px = x * 0.077, py = cy * 0.084, pz = z * 0.097, back = Math.max(0, Math.min(1, (0.04 - pz) / 0.12));
-  const line = 0.048 - 0.1 * back - 0.026 * smooth(Math.max(0, Math.min(1, (Math.abs(px) - 0.045) / 0.028))) * (1 - back);
-  const t = Math.max(0, Math.min(1, (py - line) / 0.035)), k = t > 0 ? grow * smooth(t) + bump * lump(px, py, pz, f) * t : -0.012;
+  const line = 0.048 - low * (1 - back) - 0.1 * back - 0.026 * smooth(Math.max(0, Math.min(1, (Math.abs(px) - 0.045) / 0.028))) * (1 - back);
+  const t = Math.max(0, Math.min(1, (py - line) / 0.035)), k = t > 0 ? grow * smooth(t) + bump * lump(px, py, pz, f) * t + comb * Math.sin(px * 260) * smooth(t) : -0.012;
   return [px + x * k, 1.73 + py + cy * k, pz + z * k - 0.004];
 });
 const hairBall = (r, x, y, z, bump, f, sy = 1) => loft(9, 14, (u, a) => {
@@ -355,18 +360,36 @@ function hairStrand(path, cols = 8, beads = 0, rows = 12) {
     return [0, 1, 2].map((k) => c[k] + (s[k] * Math.cos(a) + w[k] * Math.sin(a)) * r);
   });
 }
-function hairGeometry(style) {
-  if (P3.hairGeo.has(style)) return P3.hairGeo.get(style);
+// a headband: a flat loop over the hairline, lower at the back
+const bandGeometry = () => P3.bandGeo || (P3.bandGeo = loft(5, 32, (u, a) => {
+  const s = Math.sin(a), c = Math.cos(a), y = 1.762 + 0.012 * c, o = [0, 1, 1, 1, 1, 0][Math.round(u * 5)], h = [0.017, 0.015, 0.006, -0.006, -0.015, -0.017][Math.round(u * 5)];
+  const out = 0.007 * o + 0.007 * (1 - c); return [s * (0.08 + out), y + h, c * (0.1 + out) - 0.004]; // (looser at the back, over the hair)
+}));
+function hairGeometry(style, low = 0) {
+  const id = style + low;
+  if (P3.hairGeo.has(id)) return P3.hairGeo.get(id);
   const parts = [], tail = [], tie = (y, z, r) => parts.push(hairBall(r, 0, y, z, 0, 1, 0.6));
-  switch (style) {
-    case 'short': parts.push(hairCap(0.017, 0.006, 95)); break;
-    case 'band': parts.push(hairCap(0.024, 0.013, 120, 14, 28)); break;               // short twists
+  let pivot = style === 'pony' ? [0, 1.81, -0.1] : [0, 1.775, -0.04];
+  const inked = low > 0 && { // fuller shapes for the ink look: each style shows from the front, not only from behind
+    pony() { parts.push(hairCap(0.02, 0, 1, 14, 40, low, 0.0022)); tie(1.838, -0.088, 0.027); pivot = [0, 1.838, -0.088];
+      tail.push(hairStrand([[0, 1.838, -0.088, 0.018], [0.004, 1.868, -0.125, 0.03], [0.012, 1.848, -0.172, 0.038], [0.02, 1.77, -0.2, 0.039], [0.026, 1.68, -0.2, 0.034], [0.028, 1.6, -0.185, 0.022], [0.027, 1.55, -0.172, 0.003]], 12, 0, 18)); },
+    bun() { parts.push(hairCap(0.018, 0, 1, 14, 40, low, 0.0022)); tie(1.862, -0.03, 0.046); parts.push(hairBall(0.064, 0, 1.912, -0.036, 0.007, 85, 0.86)); },
+    puffs() { parts.push(hairCap(0.016, 0, 1, 14, 40, low, 0.0022)); for (const x of [-1, 1]) parts.push(hairBall(0.072, x * 0.086, 1.852, -0.03, 0.017, 90)); },
+    braids() { parts.push(hairCap(0.019, 0, 1, 14, 40, low, 0.0034));
+      for (const [a, y] of [[-1.72, 1.57], [-1.25, 1.55], [-0.75, 1.53], [-0.25, 1.52], [0.25, 1.52], [0.75, 1.53], [1.25, 1.55], [1.72, 1.57]]) {
+        const x = Math.sin(a), z = -Math.cos(a);
+        tail.push(hairStrand([[x * 0.074, 1.782, z * 0.088, 0.014], [x * 0.095, 1.72, z * 0.115, 0.0175], [x * 0.1, 1.64, z * 0.124, 0.0165], [x * 0.098, y, z * 0.126, 0.012]], 6, 6, 14));
+      } },
+  }[style];
+  if (inked) inked(); else switch (style) {
+    case 'short': parts.push(hairCap(0.017, 0.006, 95, 12, 22, low)); break;
+    case 'band': parts.push(hairCap(0.024, 0.013, 120, 14, 28, low)); break;               // short twists
     case 'high': parts.push(loft(7, 22, (u, a) => {                                  // a flat top with rounded corners
       const P = [[0.074, 1.765], [0.081, 1.8], [0.086, 1.84], [0.088, 1.875], [0.083, 1.893], [0.066, 1.902], [0.03, 1.904], [0.0005, 1.904]], [r, y] = P[Math.round(u * 7)];
       const s = Math.sin(a), c = Math.cos(a), q = 1 / (Math.abs(s) ** 3 + Math.abs(c) ** 3) ** (1 / 3);
       return [s * q * r * 0.94, y + 0.004 * c, c * q * r * 1.04 - 0.012];
     })); break;
-    case 'curl': parts.push(hairCap(0.044, 0.02, 78, 16, 30)); break;
+    case 'curl': parts.push(hairCap(0.044, 0.02, 78, 16, 30, low)); break;
     case 'puffs': parts.push(hairCap(0.009, 0, 1)); for (const x of [-1, 1]) parts.push(hairBall(0.064, x * 0.088, 1.832, -0.035, 0.016, 95)); break;
     case 'pony': parts.push(hairCap(0.01, 0, 1)); tie(1.805, -0.108, 0.03);
       tail.push(hairStrand([[0, 1.81, -0.1, 0.02], [0, 1.815, -0.15, 0.036], [0, 1.76, -0.19, 0.043], [0, 1.68, -0.195, 0.038], [0, 1.6, -0.175, 0.026], [0, 1.555, -0.16, 0.004]], 10)); break;
@@ -380,8 +403,8 @@ function hairGeometry(style) {
   }
   const g = parts.length ? mergeGeos(parts) : null;
   // what hangs swings from its own pivot (updatePlayer): a ponytail from its tie, braids from the crown
-  if (g && tail.length) { const at = style === 'pony' ? [0, 1.81, -0.1] : [0, 1.775, -0.04]; g.userData.tail = { at, g: mergeGeos(tail).translate(-at[0], -at[1], -at[2]) }; }
-  P3.hairGeo.set(style, g);
+  if (g && tail.length) { const at = pivot; g.userData.tail = { at, g: mergeGeos(tail).translate(-at[0], -at[1], -at[2]) }; }
+  P3.hairGeo.set(id, g);
   return g;
 }
 function mergeGeos(list) {
@@ -411,6 +434,22 @@ function attach(rig, boneName, obj) {
   obj.matrix.premultiply(inv);
   obj.matrix.decompose(obj.position, obj.quaternion, obj.scale);
   bone.add(obj);
+}
+
+// ---------------------------------------------------------------- the player you control, seen through a crowd
+function ghostMaterial() {
+  const m = new THREE.MeshBasicMaterial({ color: '#FFC52E', depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uInkPx = LOOK.u.uInkPx;
+    sh.fragmentShader = 'uniform float uInkPx;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (fract((gl_FragCoord.x - gl_FragCoord.y) / (7.0 * uInkPx)) > 0.5) discard;');
+  };
+  return m;
+}
+// Drawn in order: everyone else, then the hatching wherever they stand nearer than you, then your own body over it.
+export function youOnTop(pm, on) {
+  if (!pm.ghost || pm.onTop === on) return;
+  pm.onTop = on; pm.root.traverse((o) => { if (o.isMesh && o !== pm.ghost) o.renderOrder = on ? 2 : 0; });
+  pm.ghost.visible = on;
 }
 
 // ---------------------------------------------------------------- one player
@@ -453,13 +492,18 @@ export function makePlayer(build) {
     }
   }
   // the ink look's outline: a second skin on the same bones, cut by the same kit shader where the body shows through
-  let hull = null;
+  let hull = null, ghost = null;
   if (inkOn()) {
     const V = P3.hq ? KIT3_VERT : KIT_VERT;
     hull = new THREE.SkinnedMesh(mesh.geometry, inkHullMaterial({ vert: P3.hq ? ['uniform vec3 uMouth; ' + V[0], V[1]] : V, thin: P3.hq ? 'mix(-0.5, 1.0, max(smoothstep(0.8, 1.3, length((position.xy - uMouth.xy + vec2(0.0, 0.031)) / vec2(0.036, 0.022))), step(position.z, uMouth.z - 0.045)))' : null, frag: P3.hq ? KIT3_FRAG : KIT_FRAG, uniforms: mat.userData.u, key: P3.hq ? 'kit3' : 'kit2' }));
     hull.bind(mesh.skeleton, mesh.bindMatrix); hull.bindMode = mesh.bindMode; hull.frustumCulled = false;
     hull.position.copy(mesh.position); hull.quaternion.copy(mesh.quaternion); hull.scale.copy(mesh.scale);
     mesh.parent.add(hull);
+    // where someone stands in front of the player you control, your shape shows through them as gold hatching (youOnTop turns it on)
+    ghost = new THREE.SkinnedMesh(mesh.geometry, P3.ghostMat || (P3.ghostMat = ghostMaterial()));
+    ghost.bind(mesh.skeleton, mesh.bindMatrix); ghost.bindMode = mesh.bindMode; ghost.frustumCulled = false; ghost.visible = false; ghost.renderOrder = 1;
+    ghost.position.copy(mesh.position); ghost.quaternion.copy(mesh.quaternion); ghost.scale.copy(mesh.scale);
+    mesh.parent.add(ghost);
   }
   const hairMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
   if (inkOn()) inkify(hairMat, { gloss: '0.35', dots: '0.6', rim: 'mix(uInkEnvRim, uInkSteamC * 0.55, uInkSteam)', rimK: '0.9', key: 'hair' });
@@ -472,7 +516,7 @@ export function makePlayer(build) {
   const front = new THREE.Mesh(plane, numMatF); front.position.set(...(meta ? meta.numFront : [0, 1.32, 0.15]));
   const back = new THREE.Mesh(plane, numMatB); back.position.set(...(meta ? meta.numBack : [0, 1.35, -0.136])); back.rotation.y = Math.PI;
   attach(rig, 'chest', front); attach(rig, 'chest', back);
-  const pm = { root, rig, mesh, hull, mat, bones, build, hq: P3.hq, meta, hair: null, hairMat, front, back, numMatF, numMatB, key: '', st: null,
+  const pm = { root, rig, mesh, hull, ghost, mat, bones, build, hq: P3.hq, meta, hair: null, hairMat, front, back, numMatF, numMatB, key: '', st: null,
     hipRest: hb.position.clone(), hipUp, socket, fingers, proc: makePose(), ankH: mPos('foot_L').y };
   return pm;
 }
@@ -487,7 +531,7 @@ export function dressPlayer(pm, r, kit) {
   setKit(pm, kit, { ...r.look, id: r.id || r.num, height: r.height });
   colLook(pm.hairMat.color, r.look.hairC, 0.5);
   if (pm.hair) pm.hair.parent.remove(pm.hair);
-  const hg = hairGeometry(r.look.hair);
+  const hg = inkOn() ? hairGeometry(pm.build === 'F' && r.look.hair === 'short' ? 'curl' : r.look.hair, hairLow(pm)) : hairGeometry(r.look.hair);
   pm.hair = new THREE.Group(); pm.tail = null;
   if (hg) {
     // the styles are modelled for the lite head (centre 1.73 m, radius 0.1): move and scale them onto an HQ head
@@ -500,6 +544,11 @@ export function dressPlayer(pm, r, kit) {
     put(hg, w);
     if (hg.userData.tail) { pm.tail = new THREE.Group(); pm.tail.position.set(...hg.userData.tail.at); put(hg.userData.tail.g, pm.tail); w.add(pm.tail); }
     pm.hair.add(w);
+  }
+  if (inkOn() && r.look.band && !kit.ref) {
+    const w = new THREE.Group(), k = 1.06, m = pm.bandMat || (pm.bandMat = inkify(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { gloss: '0.1', dots: '0.0', key: 'band' }));
+    if (pm.meta) { const c = pm.meta.headCenter; w.position.set(c[0], c[1] - 1.73 * k, c[2] - 0.01); w.scale.setScalar(k); }
+    m.color.copy(pm.mat.userData.u.uStripe.value); w.add(new THREE.Mesh(bandGeometry(), m), new THREE.Mesh(bandGeometry(), P3.hairHull || (P3.hairHull = inkHullMaterial({ key: 'hair' })))); pm.hair.add(w);
   }
   attach(pm.rig, 'head', pm.hair);
   const printed = pm.hq && inkOn(), nu = pm.mat.userData.u; // the ink look prints the number on the cloth itself
@@ -591,11 +640,11 @@ function poseFor(pm, ctx) {
       add('spine', 0.42 * crouch); add('chest', 0.12);
       add('neck', -0.35 * crouch); add('head', -0.15);
       // active hands: the one on the ball's side goes up to contest, the other stays low in the passing lane
-      const own = (st.hash || 0) * 0.7, w = Math.sin(st.t * 3.1 + own) * 0.12, goal = ctx.lookYaw > 0.12 ? 1 : ctx.lookYaw < -0.12 ? -1 : Math.sin(own) > 0 ? 0.6 : -0.6;
+      const own = (st.hash || 0) * 0.7, w = Math.sin(st.t * 3.1 + own) * (inkOn() ? 0.2 : 0.12), jab = inkOn() ? Math.sin(st.t * 5.3 + own * 2.1) * 0.16 : 0, goal = ctx.lookYaw > 0.12 ? 1 : ctx.lookYaw < -0.12 ? -1 : Math.sin(own) > 0 ? 0.6 : -0.6;
       st.hi = (st.hi ?? goal) + (goal - (st.hi ?? goal)) * Math.min(1, ctx.dt * 5);
       const hL = 0.5 + 0.5 * st.hi, hR = 1 - hL;
-      add('upperarm_L', lerp(-0.25, -1.15, hL), 0, lerp(0.75, 0.95, hL) + w); add('upperarm_R', lerp(-0.25, -1.15, hR), 0, -lerp(0.75, 0.95, hR) - w);
-      add('forearm_L', lerp(-0.55, -1.15, hL), 0, 0.3); add('forearm_R', lerp(-0.55, -1.15, hR), 0, -0.3);
+      add('upperarm_L', lerp(-0.25, -1.15, hL) - jab, 0, lerp(0.75, 0.95, hL) + w); add('upperarm_R', lerp(-0.25, -1.15, hR) + jab, 0, -lerp(0.75, 0.95, hR) - w);
+      add('forearm_L', lerp(-0.55, -1.15, hL) + jab * 1.4, 0, 0.3); add('forearm_R', lerp(-0.55, -1.15, hR) - jab * 1.4, 0, -0.3);
     } else {
       const a = 0.62 * run, k = 1.1 * run;
       add('thigh_L', -sL * a - 0.25 * crouch); add('thigh_R', -sR * a - 0.25 * crouch);
@@ -659,6 +708,8 @@ function poseFor(pm, ctx) {
 // The elbows are set first, then each hand is put where it belongs (model metres, x = his left) and turned: the last
 // two entries are where its fingers point and where its palm faces.
 const STANDS = {
+  trophy: { L: [[-2.7, 0, 0.3], [-0.5, 0, 0], [0.135, 2.12, 0.12], [-0.1, 1, 0], [-1, 0, 0.1]], R: [[-2.7, 0, -0.3], [-0.5, 0, 0], [-0.135, 2.12, 0.12], [0.1, 1, 0], [1, 0, 0.1]], ball: [0, 2.2, 0.12] },
+  raise: { L: [[-2.8, 0, 0.45], [-0.3, 0, 0], [0.34, 2.12, 0.06], [0.1, 1, 0], [0, 0, 1]], R: [[0.35, 0, -0.85], [-1.5, 0, 0.5], [-0.23, 1.07, -0.03], [0.2, -0.45, 0.87], [1, 0, -0.1]] },
   hips: { L: [[0.35, 0, 0.85], [-1.5, 0, -0.5], [0.23, 1.07, -0.03], [-0.2, -0.45, 0.87], [-1, 0, -0.1]], R: [[0.35, 0, -0.85], [-1.5, 0, 0.5], [-0.23, 1.07, -0.03], [0.2, -0.45, 0.87], [1, 0, -0.1]] },
   cross: { L: [[-0.35, 0, 0.32], [-1.5, 0, -1.2], [-0.04, 1.2, 0.215], [-0.88, 0.12, -0.46], [-0.45, 0, -0.9]], R: [[-0.35, 0, -0.32], [-1.5, 0, 1.2], [0.03, 1.245, 0.265], [0.86, 0.14, -0.5], [0.5, 0, -0.87]] },
   ball: { L: [[0.35, 0, 0.85], [-1.5, 0, -0.5], [0.23, 1.07, -0.03], [-0.2, -0.45, 0.87], [-1, 0, -0.1]], R: [[0.1, 0, -0.62], [-1.0, 0, 0.3], [-0.45, 1.06, 0.0], [0.3, -0.3, 0.9], [0.95, 0, -0.3]], ball: [-0.305, 1.03, 0.08] },
@@ -679,12 +730,26 @@ function stand(pm, pin) {
   for (const s of ['L', 'R']) { const [ua, fa] = S[s]; pose['upperarm_' + s] = ua; pose['forearm_' + s] = fa; }
   for (const n in pose) { const B = pm.bones[n], a = pose[n]; e.set(a[0], a[1], a[2], 'YXZ'); q.setFromEuler(e).premultiply(B.inv).multiply(B.model); B.b.quaternion.copy(B.rest).multiply(q); }
   pm.root.updateMatrixWorld(true);
-  for (const s of ['L', 'R']) { reachArm(pm, s, to.set(...S[s][2]).applyMatrix4(pm.root.matrixWorld), 1); pm.root.updateMatrixWorld(true); aimHand(pm, s, S[s][3], S[s][4]); }
+  const pump = S.L[2][1] > 2 && pm.st ? 0.04 * Math.sin(pm.st.t * 3.4) : 0; // raised arms pump a little
+  for (const s of ['L', 'R']) { to.set(...S[s][2]); if (to.y > 2) to.y += pump; reachArm(pm, s, to.applyMatrix4(pm.root.matrixWorld), 1); pm.root.updateMatrixWorld(true); aimHand(pm, s, S[s][3], S[s][4]); }
   if (S.ball && pin.ball) {
     if (!pm.held) { pm.held = pin.ball.clone(true); pm.held.children.forEach((c) => { c.scale.setScalar(1.035); c.material = new THREE.MeshBasicMaterial({ color: c.material.color, side: THREE.BackSide }); }); pm.held.scale.setScalar(0.3); // (its outline is drawn for the far camera: thinner this close)
       pm.held.rotation.set(0.4, 0.6, 0.2); pm.root.add(pm.held); }
-    pm.held.visible = true; pm.held.position.set(...S.ball); if (pm.held.material !== pin.ball.material) pm.held.material = pin.ball.material;
+    pm.held.visible = true; pm.held.position.set(...S.ball); pm.held.position.y += pump; if (pm.held.material !== pin.ball.material) pm.held.material = pin.ball.material;
   }
+}
+
+// An official who is standing still puts his hands on his hips, and lets them go as he runs or signals.
+const ARM6 = ['upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R', 'forearm_R', 'hand_R'];
+function refRest(pm, st, pl, speed, dt) {
+  const goal = speed < 1.5 && pl.act === 'idle' ? 1 : 0;
+  st.easy = (st.easy || 0) + Math.max(-dt * 5, Math.min(dt * 2.2, goal - (st.easy || 0)));
+  if (st.easy <= 0.01) return;
+  const was = pm.armWas || (pm.armWas = ARM6.map(() => new THREE.Quaternion())), w = 1 - smooth(st.easy);
+  ARM6.forEach((n, i) => was[i].copy(pm.bones[n].b.quaternion));
+  stand(pm, { stance: 'hips' });
+  ARM6.forEach((n, i) => pm.bones[n].b.quaternion.slerp(was[i], w));
+  pm.root.updateMatrixWorld(true);
 }
 
 // Update a player's transform and pose. Returns the world position of the right hand (for the ball).
@@ -700,7 +765,7 @@ export function updatePlayer(pm, ctx) {
   if (speed > 3 && !ctx.defending && !ctx.hasBall) want = Math.atan2(pl.vx, pl.vz);
   if (speed > 3 && ctx.hasBall && pl.act !== 'shoot' && pl.act !== 'layup') want = Math.atan2(pl.vx, pl.vz);
   const d = angDiff(st.head, want);
-  st.head += ctx.snap ? d : d * Math.min(1, ctx.dt * 9);
+  { const step = d * Math.min(1, ctx.dt * 9), most = inkOn() ? 11 * ctx.dt : 99; st.head += ctx.snap ? d : Math.max(-most, Math.min(most, step)); } // a turn-around takes a quarter of a second, not a frame
   // yaw from body to the ball, for the head turn
   const toBall = Math.atan2(ctx.ballX - pl.x, ctx.ballZ - pl.z);
   ctx.lookYaw = ctx.pin ? -ctx.pin.turn : Math.max(-0.9, Math.min(0.9, angDiff(st.head, toBall)));
@@ -760,19 +825,40 @@ export function updatePlayer(pm, ctx) {
   pm.root.updateMatrixWorld(true);
   if (clipPose && !ctx.pin) solveLegs(pm, st, ctx);
   if (pm.held) pm.held.visible = false;
-  if (ctx.pin && ctx.pin.stance && clipPose) stand(pm, ctx.pin);
+  const posed = ctx.pin || ctx.standing; if (posed && posed.stance && clipPose) stand(pm, posed);
+  if (st.ref && clipPose && inkOn()) refRest(pm, st, pl, speed, ctx.dt);
   // the dribble: the ball bounces in a lane ahead of the right hip, where the camera sees it, and the hand comes
   // down onto it at the top of each bounce
   // layups and dunks: the hand goes to the front of the rim (a dunk holds it there through the throw-down)
   if (clipPose && pl.act === 'layup' && ctx.rimX != null) {
     const dunk = pl.stype === 'dunk';
     if (!ctx.released) st.rimPost = 0; else st.rimPost = (st.rimPost || 0) + ctx.dt;
-    const w = !ctx.released ? smooth(Math.max(0, Math.min(1, (ctx.meterF - 0.35) / 0.5))) : Math.max(0, 1 - Math.max(0, st.rimPost - (dunk ? 0.32 : 0.05)) / 0.2);
+    const slam = dunk && inkOn(); // (the clip has the ball cocked behind the head until then)
+    const w = !ctx.released ? smooth(Math.max(0, Math.min(1, slam ? (ctx.meterF - 0.74) / 0.2 : (ctx.meterF - 0.35) / 0.5))) : Math.max(0, 1 - Math.max(0, st.rimPost - (dunk ? 0.32 : 0.05)) / 0.2);
     const dir = ctx.rimX > COURT.L / 2 ? 1 : -1;
     P3.tmpT = P3.tmpT || new THREE.Vector3();
     P3.tmpT.set(ctx.rimX - dir * (dunk ? 0.55 : 0.9) - COURT.L / 2, dunk ? 10.35 : 10.6, COURT.rimZ - COURT.W / 2);
-    reachArm(pm, 'R', P3.tmpT, w * (dunk ? 1 : 0.7));
+    if (slam && !(st.hash & 1)) reachArm(pm, 'R', P3.tmpT, w);
+    else if (slam) { P3.tmpT.z += dir * 0.42; reachArm(pm, 'R', P3.tmpT, w); P3.tmpT.z -= dir * 0.84; reachArm(pm, 'L', P3.tmpT, w); } // two hands, one each side of the ball
+    else reachArm(pm, 'R', P3.tmpT, w * (dunk ? 1 : 0.7));
   }
+  // a jump shot: the ball rides up past the face to a set point above the forehead, the guide hand flat on its side
+  if (clipPose && inkOn() && pl.act === 'shoot' && !ctx.released) {
+    const T = P3.tmpT = P3.tmpT || new THREE.Vector3(), f = ctx.meterF, up = smooth(Math.max(0, Math.min(1, (f - 0.25) / 0.4)));
+    T.set(-0.16, 1.98, 0.2).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'R', T, up * 0.85); pm.root.updateMatrixWorld(true);
+    T.copy(pm.socket).applyMatrix4(pm.bones.hand_R.b.matrixWorld);
+    const c = Math.cos(st.head), s = Math.sin(st.head); T.x += c * 0.5 - s * 0.05; T.z += -s * 0.5 - c * 0.05; T.y -= 0.22; // his left is (cos, -sin)
+    reachArm(pm, 'L', T, smooth(Math.min(1, f / 0.18))); pm.root.updateMatrixWorld(true);
+  }
+  // the follow-through: the shooting arm stays up toward the basket, wrist over, and the guide hand opens beside it
+  if (clipPose && inkOn() && pl.act === 'shoot' && ctx.released) {
+    st.follow = (st.follow || 0) + ctx.dt;
+    const T = P3.tmpT = P3.tmpT || new THREE.Vector3(), w = 1 - smooth(Math.max(0, Math.min(1, (st.follow - 0.42) / 0.3)));
+    if (w > 0) {
+      T.set(-0.15, 2.2, 0.34).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'R', T, w);
+      T.set(0.24, 1.98 - 0.35 * Math.min(1, st.follow / 0.5), 0.36).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'L', T, w); pm.root.updateMatrixWorld(true);
+    }
+  } else st.follow = 0;
   if (ctx.dribbling && clipPose) {
     const run = Math.min(1, Math.hypot(pl.vx || 0, pl.vz || 0) / 14);
     const hs = ctx.dribHand === 'L' ? 1 : -1;

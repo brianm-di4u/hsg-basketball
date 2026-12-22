@@ -10,6 +10,7 @@ import { LOOK, INK } from './look.js';
 export const INK_PARS = `
 uniform float uInkTime, uInkPx, uInkProj, uInkDots, uInkSteam, uInkCrowd;
 uniform vec3 uInkKey, uInkKeyC, uInkShade, uInkFill, uInkBounce, uInkEnvRim, uInkSteamC, uInkDusk;
+float inkLift = 0.0; // a surface can ask to stay in the light a little longer (faces)
 float inkLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // distance from the nearest dot's centre on a screen turned 45 degrees: 0 in the middle, 1 at the cell's corner
 float inkCell(float size) {
@@ -28,12 +29,14 @@ vec2 inkTone(float nl, float dots) {
 // a: surface colour (linear); n, v: view space; gloss, skin, dots: 0 to 1; rim: this figure's own rim colour (0: none)
 vec3 inkShade(vec3 a, vec3 n, vec3 v, float gloss, float skin, float dots, vec3 rim, float rimK) {
   vec3 l = normalize((viewMatrix * vec4(uInkKey, 0.0)).xyz), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
-  float nl = dot(n, l), g = inkLum(a), pxf = uInkProj / max(vViewPosition.z, 0.1) / uInkPx;
+  float nl = dot(n, l) + inkLift, g = inkLum(a), pxf = uInkProj / max(vViewPosition.z, 0.1) / uInkPx;
   a = mix(a, vec3(g) * vec3(1.05, 1.0, 0.94), 0.2 * skin); // painted skin sits a little quieter than cloth
-  vec2 t = inkTone(nl, dots * uInkDots * smoothstep(20.0, 46.0, pxf)); // dots need room: a small figure keeps a clean edge
+  float pale = smoothstep(0.5, 0.8, g); // white cloth: the dots and the shade go quieter, or a uniform looks stained
+  vec2 t = inkTone(nl, dots * uInkDots * smoothstep(20.0, 46.0, pxf) * (1.0 - 0.65 * pale)); // dots need room: a small figure keeps a clean edge
   vec3 lit = a * uInkKeyC;
   vec3 shade = max(mix(vec3(g), a, 1.3), 0.0) * uInkShade + uInkFill * (0.35 * a + 0.03);
   shade += a * uInkBounce * max(-dot(n, up) * 0.7 + 0.3, 0.0);
+  shade = mix(shade, a * uInkKeyC * vec3(0.6, 0.6, 0.7), 0.4 * pale);
   vec3 c = mix(shade, lit * 0.86, t.x) + lit * 0.15 * t.y;
   // light through the skin: a warm line where it turns away
   float turn = (nl - 0.03) / 0.09; c += skin * exp(-turn * turn) * (a * vec3(0.55, 0.12, 0.04) + vec3(0.02, 0.003, 0.0));

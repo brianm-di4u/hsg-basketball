@@ -176,7 +176,7 @@ function drawHud(c, v, P, scene) {
   if (scene.passTo) passMark(c, v, P, scene.passTo);
   for (const p of R.fx.parts) {
     const q = P(p.x, p.z, p.y), X = q.X, Y = q.Y, s = q.s;
-    if (p.kind === 'conf') { c.fillStyle = p.c; c.save(); c.translate(X, Y); c.rotate(p.t * 5 + p.r * 6); c.fillRect(-3, -1.5, 6, 3); c.restore(); }
+    if (p.kind === 'conf') { c.fillStyle = p.c; c.save(); c.translate(X, Y); c.rotate(p.t * 5 + p.r * 6); if (inkOn()) c.fillRect(-5, -3, 10, 6); else c.fillRect(-3, -1.5, 6, 3); c.restore(); }
     else if (p.kind === 'steam') {
       if (is3d()) continue; // in 3D the rim flash and the cloth net carry the make; flat puffs read as ghost discs
       c.fillStyle = `rgba(255,255,255,${0.16 * (1 - p.t / p.life)})`; c.beginPath(); c.arc(X + Math.cos(p.r * 9) * s * 0.8, Y - p.t * s, s * (0.3 + p.t * 0.6), 0, TAU); c.fill(); }
@@ -192,7 +192,7 @@ function drawHud(c, v, P, scene) {
     c.font = `400 ${Math.round(size * 1.25)}px "Bebas Neue", "Arial Black", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.globalAlpha = Math.min(1, 2.2 - p.t * 1.7);
     const w = c.measureText(p.text).width, half = w / 2 + size * 0.4 + 4;
-    const X = clamp(q.X, Math.max(70, half), Math.max(70, v.W - Math.max(70, half))); // the plate stays on the screen at the larger sizes too
+    const X = clamp(q.X, Math.max(70, half), Math.max(70, v.W - Math.max(70, half + (inkOn() && Y < 130 ? 66 : 0)))); // the plate stays on the screen at the larger sizes too
     // a solid plate behind every callout so it reads on any floor
     if (inkOn()) { // cut on the slant, with the callout's colour as its hard shadow; it lands a size up
       const kick = R.reduced ? 1 : 1 + 0.35 * Math.max(0, 1 - p.t / 0.1), W = w + size * 0.9, H = size * 1.24;
@@ -210,7 +210,7 @@ function drawHud(c, v, P, scene) {
   R.meterBox = null;
   if (scene.meter) drawMeter(c, v, P, scene.meter);
   if (scene.ftMeter) drawFTMeter(c, v, P, scene.ftMeter);
-  if (scene.offscreen) offscreenArrow(c, v, P, scene.offscreen);
+  if (scene.offscreen && !(is3d() && G3.camOverride)) offscreenArrow(c, v, P, scene.offscreen);
   if (scene.letterbox) { const h = Math.round(v.H * 0.07); c.fillStyle = '#000'; c.fillRect(0, 0, v.W, h); c.fillRect(0, v.H - h, v.W, h); }
   if (scene.banner) banner(c, v, scene.banner);
   R.slamBox = null;
@@ -232,7 +232,8 @@ function ballHalo(c, P, b) {
 // big-play callout: a slanted plate in the scoring team's color with speed streaks; slides in, holds, fades
 function slamCallout(c, v, P, scene) {
   const s = scene.slam;
-  const t = s.t, inT = Math.min(1, t / 0.14), out = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+  const t = s.t, inT = inkOn() ? Math.min(1, 0.8 + t / 0.7) : Math.min(1, t / 0.14), // (the ink card lands at once: the clock stands still on the hit, and a half-faded card could not be read over the panel)
+    out = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
   const size = Math.round(clamp(v.W * 0.085, 40, 92) * ((s.ref || s).scale || 1));
   let hPx = size * 1.15 + 12 + size * 0.5, wPx = Math.min(v.W - 16, size * 5.4);
   // the slot is chosen once, when the card appears, and kept: clear of the rim it went through, the ball and
@@ -241,6 +242,7 @@ function slamCallout(c, v, P, scene) {
   if (!ref.slot) {
     const pad = v.portrait ? 40 : 24, keep = [];
     if (s.side != null) { const r = P(COURT.rimX[s.side], COURT.rimZ, COURT.rimY); keep.push({ x: r.X - 4 * r.s, y: r.Y - 9 * r.s, w: 8 * r.s, h: 15 * r.s, wt: 4 }); } // the rim, the board and the +3 above it
+    if (inkOn()) keep.push({ x: v.W - 66, y: 0, w: 66, h: v.portrait ? 116 : 120, wt: 5 }); // the pause and sound buttons
     if (scene.ball) { const b = P(scene.ball.x, scene.ball.z, Math.max(0.4, scene.ball.y)); keep.push({ x: b.X - 2 * b.s - pad, y: b.Y - 2 * b.s - pad, w: 4 * b.s + 2 * pad, h: 4 * b.s + 2 * pad, wt: 4 }); }
     // every player where they are and where they'll be in 0.7 s (play restarts under the card after a make)
     for (const it of scene.players || []) for (const ahead of [0, 0.35, 0.7]) {
@@ -268,7 +270,7 @@ function slamCallout(c, v, P, scene) {
   const room = Math.max(0, v.W - 6 - (cx + wPx / 2));
   const slide = R.reduced ? 0 : Math.min((1 - inT) * v.W * 0.4, room);
   c.save();
-  c.globalAlpha = Math.max(0, out) * (s.fade ?? 1) * Math.min(1, 0.25 + inT);
+  c.globalAlpha = Math.max(0, out) * (s.fade ?? 1) * (inkOn() ? 1 : Math.min(1, 0.25 + inT));
   c.translate(cx + slide, y);
   c.font = `400 ${size}px "Bebas Neue", "Arial Black", Impact, sans-serif`;
   const w = c.measureText(s.text).width + size * 1.2, h = size * 1.15;

@@ -205,6 +205,8 @@ vec3 fanColor(vec3 p) {
       if (!hit) {
         vec2 e = vec2(ax - uEye.x, h - uEye.y);
         c = (p.z > uEye.z - 0.02 && dot(e, e) < 0.00011) ? vec3(0.03) : vSkin;
+        if (p.z > uEye.z - 0.03 && abs(e.x) < 0.019 && abs(e.y - 0.027) < 0.0042) c = mix(vSkin, vHair, 0.85);   // brows and a mouth: a face, up close
+        if (p.z > uEye.z - 0.015 && ax < 0.019 && abs(e.y + 0.061 - 0.06 * ax) < 0.0036) c = vSkin * vec3(0.5, 0.36, 0.36);
       }
     }
   }
@@ -283,8 +285,8 @@ export function buildCrowd3d(seats, opts) {
     // upper tiers lightest
     const far = Math.hypot(st.f[0] * 0.5, st.f[2], st.f[1] * 2);
     const lod = kind >= 2 ? (medium ? 1 : 0) : far > (medium ? 28 : inkOn() && opts.arena ? 50 : 55) ? 2 : medium || far > (inkOn() && opts.arena ? 31 : 36) ? 1 : 0; // (the arena seats twice the crowd, and its first rows are drawn twice for their outlines)
-    // (ink) outlines on the benches, coaches and cheer squad, and on the front rows where there is power to spare
-    const line = inkOn() && opts.tier !== 'low' && (kind >= 2 || (!medium && lod === 0));
+    // (ink) outlines on the benches, coaches and cheer squad only: the stands stay flat and quiet, so the players and the ball own the ink line
+    const line = inkOn() && opts.tier !== 'low' && kind >= 2;
     const key = build + lod + (line ? 'L' : '');
     (groups[key] || (groups[key] = { build, lod, line, list: [] })).list.push(st);
   }

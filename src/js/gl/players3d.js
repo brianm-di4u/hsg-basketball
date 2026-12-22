@@ -95,7 +95,7 @@ const KIT3_FRAG = `
 varying vec3 vRest; varying vec3 vZone;
 uniform vec3 uSkin, uJersey, uTrim, uShorts, uSock, uShoe, uHair, uStripe;
 uniform float uRef, uHairMix, uBand;
-uniform vec4 uHead; uniform vec3 uEye, uMouth, uHand, uBrow;
+uniform vec4 uHead; uniform vec3 uEye, uMouth, uHand, uBrow; uniform float uSmile;
 uniform sampler2D uNum; uniform vec3 uNumAt; // the number, printed on the cloth: x 1 when on, yz its height front and back
 uniform float uHairLo;                      // how far the hairline comes down the forehead
 uniform float uEdge;                        // width of the ink line along every edge of cloth
@@ -129,7 +129,7 @@ vec3 kitColor(vec3 p) {
     // upper lid line, and lips with a small colour shift
     vec2 le = vec2(abs(p.x) - uEye.x, h - uEye.y);
     if (p.z > uEye.z - 0.012 && abs(le.x) < 0.017 && le.y > 0.0095 - 0.012 * le.x * le.x / 0.0003 && le.y < 0.0125 - 0.012 * le.x * le.x / 0.0003) { kc = uSkin * 0.35; break; }
-    vec2 m = vec2(p.x / 0.02, (h - uMouth.y + 0.031) / 0.0062); // (MakeHuman's mouth joint sits at the upper lip line)
+    vec2 m = vec2(p.x / (0.02 + 0.006 * uSmile), 0.0); m.y = (h - uMouth.y + 0.031 + 0.003 * uSmile - 0.0085 * uSmile * m.x * m.x) / 0.0062; // (MakeHuman's mouth joint sits at the upper lip line)
     if (p.z > uMouth.z - 0.02 && dot(m, m) < 1.0) { kc = uSkin * vec3(0.78, 0.6, 0.6) + vec3(0.03, 0.0, 0.01); break; }
   }
   if (z < 0.5 || (z > 13.5 && uRef > 0.5)) {
@@ -215,7 +215,7 @@ function kitMaterial() {
     uSock: { value: new THREE.Color() }, uShoe: { value: new THREE.Color() }, uHair: { value: new THREE.Color() }, uStripe: { value: new THREE.Color() },
     uChest: { value: 0.19 }, uLight: { value: 0 }, uRef: { value: 0 }, uHairMix: { value: 1 }, uBand: { value: 0 },
     uHead: { value: new THREE.Vector4(0, 1.77, 0.03, 0.12) }, uEye: { value: new THREE.Vector3(0.032, 1.76, 0.1) },
-    uMouth: { value: new THREE.Vector3(0, 1.69, 0.1) }, uHand: { value: new THREE.Vector3(0.4, 0.95, 0) }, uBrow: { value: new THREE.Vector3(0.0028, 0.0018, 0.0042) },
+    uMouth: { value: new THREE.Vector3(0, 1.69, 0.1) }, uHand: { value: new THREE.Vector3(0.4, 0.95, 0) }, uBrow: { value: new THREE.Vector3(0.0028, 0.0018, 0.0042) }, uSmile: { value: 0 },
     uBuild: { value: new THREE.Vector3() }, uNum: { value: null }, uNumAt: { value: new THREE.Vector3(0, 1.33, 1.35) }, uEdge: { value: inkOn() ? 0.0035 : 0 }, uHairLo: { value: 0 },
   };
   mat.userData.u = u;
@@ -438,18 +438,22 @@ function attach(rig, boneName, obj) {
 
 // ---------------------------------------------------------------- the player you control, seen through a crowd
 function ghostMaterial() {
-  const m = new THREE.MeshBasicMaterial({ color: '#FFC52E', depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uInkPx = LOOK.u.uInkPx;
-    sh.fragmentShader = 'uniform float uInkPx;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (fract((gl_FragCoord.x - gl_FragCoord.y) / (8.0 * uInkPx)) > 0.3) discard;');
-  };
+  // the body only marks its shape in the stencil; the hull around it then draws just its edge, in gold
+  const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthTest: false, depthWrite: false, fog: false });
+  m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.AlwaysStencilFunc; m.stencilZPass = THREE.ReplaceStencilOp;
   return m;
 }
-// Drawn in order: everyone else, then the hatching wherever they stand nearer than you, then your own body over it.
+function ghostLine(vert, uniforms, key) {
+  const m = inkHullMaterial({ color: '#FFC52E', vert, uniforms, px: [2.4, 5.5], width: 0.07, key });
+  m.depthFunc = THREE.GreaterDepth; m.depthWrite = false;
+  m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.NotEqualStencilFunc;
+  return m;
+}
+// Drawn in order: everyone else, then your outline wherever they stand nearer than you, then the ball, then your own body.
 export function youOnTop(pm, on) {
   if (!pm.ghost || pm.onTop === on) return;
-  pm.onTop = on; pm.root.traverse((o) => { if (o.isMesh && o !== pm.ghost) o.renderOrder = on ? 2 : 0; });
-  pm.ghost.visible = on;
+  pm.onTop = on; pm.root.traverse((o) => { if (o.isMesh && o !== pm.ghost && o !== pm.ghostEdge) o.renderOrder = on ? 2 : 0; });
+  pm.ghost.visible = pm.ghostEdge.visible = on;
 }
 
 // ---------------------------------------------------------------- one player
@@ -492,18 +496,22 @@ export function makePlayer(build) {
     }
   }
   // the ink look's outline: a second skin on the same bones, cut by the same kit shader where the body shows through
-  let hull = null, ghost = null;
+  let hull = null, ghost = null, ghostEdge = null;
   if (inkOn()) {
     const V = P3.hq ? KIT3_VERT : KIT_VERT;
     hull = new THREE.SkinnedMesh(mesh.geometry, inkHullMaterial({ vert: P3.hq ? ['uniform vec3 uMouth; ' + V[0], V[1]] : V, thin: P3.hq ? 'mix(-0.5, 1.0, max(smoothstep(0.8, 1.3, length((position.xy - uMouth.xy + vec2(0.0, 0.031)) / vec2(0.036, 0.022))), step(position.z, uMouth.z - 0.045)))' : null, frag: P3.hq ? KIT3_FRAG : KIT_FRAG, uniforms: mat.userData.u, key: P3.hq ? 'kit3' : 'kit2' }));
     hull.bind(mesh.skeleton, mesh.bindMatrix); hull.bindMode = mesh.bindMode; hull.frustumCulled = false;
     hull.position.copy(mesh.position); hull.quaternion.copy(mesh.quaternion); hull.scale.copy(mesh.scale);
     mesh.parent.add(hull);
-    // where someone stands in front of the player you control, your shape shows through them as gold hatching (youOnTop turns it on)
+    // where someone stands in front of the player you control, your outline shows through them in gold (youOnTop turns it on)
     ghost = new THREE.SkinnedMesh(mesh.geometry, P3.ghostMat || (P3.ghostMat = ghostMaterial()));
     ghost.bind(mesh.skeleton, mesh.bindMatrix); ghost.bindMode = mesh.bindMode; ghost.frustumCulled = false; ghost.visible = false; ghost.renderOrder = 1;
     ghost.position.copy(mesh.position); ghost.quaternion.copy(mesh.quaternion); ghost.scale.copy(mesh.scale);
     mesh.parent.add(ghost);
+    ghostEdge = new THREE.SkinnedMesh(mesh.geometry, ghostLine(P3.hq ? KIT3_VERT : KIT_VERT, mat.userData.u, P3.hq ? 'you3' : 'you2'));
+    ghostEdge.bind(mesh.skeleton, mesh.bindMatrix); ghostEdge.bindMode = mesh.bindMode; ghostEdge.frustumCulled = false; ghostEdge.visible = false; ghostEdge.renderOrder = 1.1;
+    ghostEdge.position.copy(mesh.position); ghostEdge.quaternion.copy(mesh.quaternion); ghostEdge.scale.copy(mesh.scale);
+    mesh.parent.add(ghostEdge);
   }
   const hairMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
   if (inkOn()) inkify(hairMat, { gloss: '0.35', dots: '0.6', rim: 'mix(uInkEnvRim, uInkSteamC * 0.55, uInkSteam)', rimK: '0.9', key: 'hair' });
@@ -516,7 +524,7 @@ export function makePlayer(build) {
   const front = new THREE.Mesh(plane, numMatF); front.position.set(...(meta ? meta.numFront : [0, 1.32, 0.15]));
   const back = new THREE.Mesh(plane, numMatB); back.position.set(...(meta ? meta.numBack : [0, 1.35, -0.136])); back.rotation.y = Math.PI;
   attach(rig, 'chest', front); attach(rig, 'chest', back);
-  const pm = { root, rig, mesh, hull, ghost, mat, bones, build, hq: P3.hq, meta, hair: null, hairMat, front, back, numMatF, numMatB, key: '', st: null,
+  const pm = { root, rig, mesh, hull, ghost, ghostEdge, mat, bones, build, hq: P3.hq, meta, hair: null, hairMat, front, back, numMatF, numMatB, key: '', st: null,
     hipRest: hb.position.clone(), hipUp, socket, fingers, proc: makePose(), ankH: mPos('foot_L').y };
   return pm;
 }
@@ -643,8 +651,16 @@ function poseFor(pm, ctx) {
       const own = (st.hash || 0) * 0.7, w = Math.sin(st.t * 3.1 + own) * (inkOn() ? 0.2 : 0.12), jab = inkOn() ? Math.sin(st.t * 5.3 + own * 2.1) * 0.16 : 0, goal = ctx.lookYaw > 0.12 ? 1 : ctx.lookYaw < -0.12 ? -1 : Math.sin(own) > 0 ? 0.6 : -0.6;
       st.hi = (st.hi ?? goal) + (goal - (st.hi ?? goal)) * Math.min(1, ctx.dt * 5);
       const hL = 0.5 + 0.5 * st.hi, hR = 1 - hL;
-      add('upperarm_L', lerp(-0.25, -1.15, hL) - jab, 0, lerp(0.75, 0.95, hL) + w); add('upperarm_R', lerp(-0.25, -1.15, hR) + jab, 0, -lerp(0.75, 0.95, hR) - w);
-      add('forearm_L', lerp(-0.55, -1.15, hL) + jab * 1.4, 0, 0.3); add('forearm_R', lerp(-0.55, -1.15, hR) - jab * 1.4, 0, -0.3);
+      if (inkOn()) { // elbows bent, and every second or so the ball-side hand pokes at the ball and comes back
+        const way = Math.floor(st.t * 0.55 + own) % 3, k = Math.min(1, ctx.dt * 6); // one hand up, both low and wide, or both up
+        st.aL = (st.aL ?? hL) + ((way === 1 ? 0 : way === 2 ? 0.75 : hL) - (st.aL ?? hL)) * k; st.aR = (st.aR ?? hR) + ((way === 1 ? 0.1 : way === 2 ? 0.6 : hR) - (st.aR ?? hR)) * k;
+        const aL = st.aL, aR = st.aR, poke = Math.max(0, Math.sin(st.t * 4.6 + own)) ** 2, pL = poke * hL, pR = poke * hR;
+        add('upperarm_L', lerp(-0.25, -0.75, aL) - jab - 0.5 * pL, 0, lerp(0.8, 0.65, aL) + w); add('upperarm_R', lerp(-0.25, -0.75, aR) + jab - 0.5 * pR, 0, -lerp(0.8, 0.65, aR) - w);
+        add('forearm_L', lerp(-0.7, -1.75, aL) + jab * 1.4 + 1.1 * pL, 0, 0.3); add('forearm_R', lerp(-0.7, -1.75, aR) - jab * 1.4 + 1.1 * pR, 0, -0.3);
+      } else {
+        add('upperarm_L', lerp(-0.25, -1.15, hL) - jab, 0, lerp(0.75, 0.95, hL) + w); add('upperarm_R', lerp(-0.25, -1.15, hR) + jab, 0, -lerp(0.75, 0.95, hR) - w);
+        add('forearm_L', lerp(-0.55, -1.15, hL) + jab * 1.4, 0, 0.3); add('forearm_R', lerp(-0.55, -1.15, hR) - jab * 1.4, 0, -0.3);
+      }
     } else {
       const a = 0.62 * run, k = 1.1 * run;
       add('thigh_L', -sL * a - 0.25 * crouch); add('thigh_R', -sR * a - 0.25 * crouch);
@@ -708,8 +724,9 @@ function poseFor(pm, ctx) {
 // The elbows are set first, then each hand is put where it belongs (model metres, x = his left) and turned: the last
 // two entries are where its fingers point and where its palm faces.
 const STANDS = {
-  trophy: { L: [[-2.7, 0, 0.3], [-0.5, 0, 0], [0.135, 2.12, 0.12], [-0.1, 1, 0], [-1, 0, 0.1]], R: [[-2.7, 0, -0.3], [-0.5, 0, 0], [-0.135, 2.12, 0.12], [0.1, 1, 0], [1, 0, 0.1]], ball: [0, 2.2, 0.12] },
-  raise: { L: [[-2.8, 0, 0.45], [-0.3, 0, 0], [0.34, 2.12, 0.06], [0.1, 1, 0], [0, 0, 1]], R: [[0.35, 0, -0.85], [-1.5, 0, 0.5], [-0.23, 1.07, -0.03], [0.2, -0.45, 0.87], [1, 0, -0.1]] },
+  // (arms stay under shoulder height: straight up, the skin tears away from the jersey's armhole)
+  trophy: { pump: 1, L: [[-0.7, 0, 0.6], [-1.4, 0, -0.5], [0.15, 1.36, 0.33], [-0.15, 0.55, 0.8], [-1, 0, 0.1]], R: [[-0.7, 0, -0.6], [-1.4, 0, 0.5], [-0.15, 1.36, 0.33], [0.15, 0.55, 0.8], [1, 0, 0.1]], ball: [0, 1.4, 0.36] },
+  raise: { pump: 1, L: [[-0.5, 0, 1.25], [-2.0, 0, 0.2], [0.47, 1.74, 0.16], [-0.1, 1, 0.1], [-0.6, 0, 0.8]], R: [[0.35, 0, -0.85], [-1.5, 0, 0.5], [-0.23, 1.07, -0.03], [0.2, -0.45, 0.87], [1, 0, -0.1]] },
   hips: { L: [[0.35, 0, 0.85], [-1.5, 0, -0.5], [0.23, 1.07, -0.03], [-0.2, -0.45, 0.87], [-1, 0, -0.1]], R: [[0.35, 0, -0.85], [-1.5, 0, 0.5], [-0.23, 1.07, -0.03], [0.2, -0.45, 0.87], [1, 0, -0.1]] },
   cross: { L: [[-0.35, 0, 0.32], [-1.5, 0, -1.2], [-0.04, 1.2, 0.215], [-0.88, 0.12, -0.46], [-0.45, 0, -0.9]], R: [[-0.35, 0, -0.32], [-1.5, 0, 1.2], [0.03, 1.245, 0.265], [0.86, 0.14, -0.5], [0.5, 0, -0.87]] },
   ball: { L: [[0.35, 0, 0.85], [-1.5, 0, -0.5], [0.23, 1.07, -0.03], [-0.2, -0.45, 0.87], [-1, 0, -0.1]], R: [[0.1, 0, -0.62], [-1.0, 0, 0.3], [-0.45, 1.06, 0.0], [0.3, -0.3, 0.9], [0.95, 0, -0.3]], ball: [-0.305, 1.03, 0.08] },
@@ -730,8 +747,8 @@ function stand(pm, pin) {
   for (const s of ['L', 'R']) { const [ua, fa] = S[s]; pose['upperarm_' + s] = ua; pose['forearm_' + s] = fa; }
   for (const n in pose) { const B = pm.bones[n], a = pose[n]; e.set(a[0], a[1], a[2], 'YXZ'); q.setFromEuler(e).premultiply(B.inv).multiply(B.model); B.b.quaternion.copy(B.rest).multiply(q); }
   pm.root.updateMatrixWorld(true);
-  const pump = S.L[2][1] > 2 && pm.st ? 0.04 * Math.sin(pm.st.t * 3.4) : 0; // raised arms pump a little
-  for (const s of ['L', 'R']) { to.set(...S[s][2]); if (to.y > 2) to.y += pump; reachArm(pm, s, to.applyMatrix4(pm.root.matrixWorld), 1); pm.root.updateMatrixWorld(true); aimHand(pm, s, S[s][3], S[s][4]); }
+  const pump = S.pump && pm.st ? 0.035 * Math.sin(pm.st.t * 3.4) : 0; // raised arms pump a little
+  for (const s of ['L', 'R']) { to.set(...S[s][2]); if (to.y > 1.2) to.y += pump; reachArm(pm, s, to.applyMatrix4(pm.root.matrixWorld), 1); pm.root.updateMatrixWorld(true); aimHand(pm, s, S[s][3], S[s][4]); }
   if (S.ball && pin.ball) {
     if (!pm.held) { pm.held = pin.ball.clone(true); pm.held.children.forEach((c) => { c.scale.setScalar(1.035); c.material = new THREE.MeshBasicMaterial({ color: c.material.color, side: THREE.BackSide }); }); pm.held.scale.setScalar(0.3); // (its outline is drawn for the far camera: thinner this close)
       pm.held.rotation.set(0.4, 0.6, 0.2); pm.root.add(pm.held); }
@@ -825,6 +842,7 @@ export function updatePlayer(pm, ctx) {
   pm.root.updateMatrixWorld(true);
   if (clipPose && !ctx.pin) solveLegs(pm, st, ctx);
   if (pm.held) pm.held.visible = false;
+  if (pm.mat && pm.mat.userData.u && pm.mat.userData.u.uSmile) pm.mat.userData.u.uSmile.value = pl.smile || 0;
   const posed = ctx.pin || ctx.standing; if (posed && posed.stance && clipPose) stand(pm, posed);
   if (st.ref && clipPose && inkOn()) refRest(pm, st, pl, speed, ctx.dt);
   // the dribble: the ball bounces in a lane ahead of the right hip, where the camera sees it, and the hand comes
@@ -838,6 +856,7 @@ export function updatePlayer(pm, ctx) {
     const dir = ctx.rimX > COURT.L / 2 ? 1 : -1;
     P3.tmpT = P3.tmpT || new THREE.Vector3();
     P3.tmpT.set(ctx.rimX - dir * (dunk ? 0.55 : 0.9) - COURT.L / 2, dunk ? 10.35 : 10.6, COURT.rimZ - COURT.W / 2);
+    if (slam && ctx.released) P3.tmpT.y -= 0.5 * Math.min(1, st.rimPost / 0.07); // the throw-down takes the ring with it
     if (slam && !(st.hash & 1)) reachArm(pm, 'R', P3.tmpT, w);
     else if (slam) { P3.tmpT.z += dir * 0.42; reachArm(pm, 'R', P3.tmpT, w); P3.tmpT.z -= dir * 0.84; reachArm(pm, 'L', P3.tmpT, w); } // two hands, one each side of the ball
     else reachArm(pm, 'R', P3.tmpT, w * (dunk ? 1 : 0.7));
@@ -853,7 +872,7 @@ export function updatePlayer(pm, ctx) {
   // the follow-through: the shooting arm stays up toward the basket, wrist over, and the guide hand opens beside it
   if (clipPose && inkOn() && pl.act === 'shoot' && ctx.released) {
     st.follow = (st.follow || 0) + ctx.dt;
-    const T = P3.tmpT = P3.tmpT || new THREE.Vector3(), w = 1 - smooth(Math.max(0, Math.min(1, (st.follow - 0.42) / 0.3)));
+    const T = P3.tmpT = P3.tmpT || new THREE.Vector3(), w = 1 - smooth(Math.max(0, Math.min(1, (st.follow - 0.18) / 0.2)));
     if (w > 0) {
       T.set(-0.15, 2.2, 0.34).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'R', T, w);
       T.set(0.24, 1.98 - 0.35 * Math.min(1, st.follow / 0.5), 0.36).applyMatrix4(pm.root.matrixWorld); reachArm(pm, 'L', T, w); pm.root.updateMatrixWorld(true);

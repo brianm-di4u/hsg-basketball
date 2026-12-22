@@ -1,6 +1,6 @@
 // The ink look (src/js/gl/look.js, ink-material.js, grade.js): the development switch, the outlines and team rims,
 // the impact panel, and proof that the look never reaches the simulation.
-import { FORCE_3D, ready3d } from './helpers.mjs';
+import { FORCE_3D, ready3d, hqSettled } from './helpers.mjs';
 
 const G = (t, fn, ...a) => t.page.evaluate(fn, a);
 const live = (t, o = {}) => G(t, ([o]) => {
@@ -184,6 +184,77 @@ export const tests = [
         el.style.cssText = ''; el.hidden = true; return out;
       });
       t.expect(r.over, 'over the ball: it steps aside'); t.expect(!r.away, 'clear of the ball: it is shown');
+    },
+  },
+  {
+    name: 'INK-10: your player shows through a crowd as a clean gold outline, never as a pattern over the others',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      const r = await G(t, () => {
+        const G3 = window.__G3, on = [...G3.players.values()].filter((p) => p.ghostEdge && p.ghostEdge.visible), you = window.__game.getState().match.players.findIndex((p) => p.user);
+        const p = on[0], gl = G3.renderer.getContext();
+        return { n: on.length, you, isYou: on[0] === G3.players.get(you), fill: p.ghost.material.colorWrite, order: [p.ghost.renderOrder, p.ghostEdge.renderOrder, G3.ball.renderOrder, p.mesh.renderOrder],
+          func: p.ghostEdge.material.stencilFunc === THREE.NotEqualStencilFunc && p.ghostEdge.material.depthFunc === THREE.GreaterDepth, stencil: G3.post ? G3.post.composer.inputBuffer.stencilBuffer : gl.getContextAttributes().stencil };
+      });
+      t.log?.(JSON.stringify(r));
+      t.equal(r.n, 1, 'one player is outlined'); t.expect(r.you < 0 || r.isYou, 'and it is yours');
+      t.equal(r.fill, false, 'the body itself draws no colour over the players in front');
+      t.expect(r.func, 'only the edge is drawn, only where somebody is nearer'); t.expect(r.stencil, 'the frame has the stencil the edge needs');
+      t.expect(r.order[0] < r.order[1] && r.order[1] < r.order[2] && r.order[2] < r.order[3], `outline, then ball, then your body (${r.order})`);
+    },
+  },
+  {
+    name: 'INK-11: after a jump shot the arms come down with the body',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await hqSettled(t);
+      const r = await G(t, () => {
+        const g = window.__game, G3 = window.__G3; g.seed(12);
+        g.newGame({ mode: 'exhibition', program: 'boys', user: 'none', home: 'hot-springs', away: 'lakeside', paused: true });
+        for (let k = 0; k < 40 && g.getState().match.phase !== 'live'; k++) g.step(30);
+        g.act('give', 0, 0); g.act('place', 0, 0, 72, 25); for (let q = 0; q < 5; q++) g.act('place', 1, q, 40, 5 + q * 10);
+        g.step(2); g.act('shootAt', 1);
+        const hand = () => { const pm = G3.players.get(0), at = (n) => pm.bones[n].b.getWorldPosition(new THREE.Vector3()).y - pm.root.position.y; return +((at('hand_R') - at('head')) / pm.root.scale.x).toFixed(2); };
+        let k = 0; while (k++ < 120 && g.getState().match.ball.state === 'held') g.step(1);
+        const out = { ticks: k, held: [], late: [] }; // hand height over the head, model metres
+        for (let n = 1; n <= 36; n++) { g.step(1); if (n >= 4 && n <= 9) out.held.push(hand()); if (n >= 30) out.late.push(hand()); }
+        return out;
+      });
+      t.log?.(JSON.stringify(r));
+      t.expect(r.ticks < 120, 'the shot was taken');
+      t.expect(Math.min(...r.held) > 0.1, `the follow-through is held for a moment (${r.held})`);
+      t.expect(Math.max(...r.late) < -0.05, `half a second after the release the hand is below the head (${r.late})`);
+    },
+  },
+  {
+    name: 'INK-12: players lined up for the camera are drawn a step apart, never far from where they really are',
+    viewports: ['desktop', 'mobile'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      const r = await G(t, () => {
+        const g = window.__game, G3 = window.__G3, sim = [], drawn = []; let far = 0;
+        for (let k = 0; k < 600; k++) {
+          g.step(1); const m = g.getState().match; if (m.phase !== 'live') continue;
+          const e = G3.camera.matrixWorld.elements, L = Math.hypot(e[0], e[2]) || 1, rx = e[0] / L, rz = e[2] / L, P = m.players;
+          const D = P.map((_, i) => G3.players.get(i).root.position);
+          P.forEach((p, i) => { if ((D[i].y || 0) < 0.05) far = Math.max(far, Math.hypot(D[i].x + 47 - p.x, D[i].z + 25 - p.z)); });
+          for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) {
+            if (D[i].y > 0.05 || D[j].y > 0.05) continue;
+            const dx = P[j].x - P[i].x, dz = P[j].z - P[i].z, lat = Math.abs(dx * rx + dz * rz), dep = Math.abs(dx * rz - dz * rx);
+            if (lat < 1 && dep < 4) { sim.push(lat); drawn.push(Math.abs((D[j].x - D[i].x) * rx + (D[j].z - D[i].z) * rz)); }
+          }
+        }
+        const mean = (a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
+        return { n: sim.length, sim: +mean(sim).toFixed(2), drawn: +mean(drawn).toFixed(2), far: +far.toFixed(2) };
+      });
+      t.log?.(JSON.stringify(r));
+      t.expect(r.n > 20, `enough lined-up pairs to judge (${r.n})`);
+      t.expect(r.drawn > r.sim + 0.6, `they are drawn further apart across the screen (${r.sim} ft in the game, ${r.drawn} ft drawn)`);
+      t.expect(r.far < 1.7, `and stay close to their real places (${r.far} ft at most)`);
     },
   },
 ];

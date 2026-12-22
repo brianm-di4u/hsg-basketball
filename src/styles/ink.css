@@ -162,7 +162,7 @@ body.ink.replay #pa { visibility: hidden; } /* the note waits: on a phone it sto
    scoreboard on a phone, and it fades while the ball or the basket under attack is behind it (main.js paAside). */
 body.ink #pa { transition: opacity .12s; } body.ink #pa.aside { opacity: 0; }
 @media (min-width: 900px) and (min-height: 521px) { body.ink.gl:has(#pad[hidden]) #pa { top: auto; bottom: 18px; left: 20px; transform: none; max-width: 400px; text-align: left; } }
-@media (max-width: 600px) { body.ink #pa { top: 5px; padding: 3px 10px 2px; line-height: 1.25; text-align: left; box-shadow: 3px 3px 0 #B8442E; } body.ink #pa b { display: inline; margin-right: 8px; } }
+@media (max-width: 600px) and (orientation: portrait) { body.ink #pa { top: 5px; padding: 3px 10px 2px; line-height: 1.25; text-align: left; box-shadow: 3px 3px 0 #B8442E; } body.ink #pa b { display: inline; margin-right: 8px; } }
 /* while the 3D gym loads, a dark sheet instead of the flat court */
 body.ink.wait3d[data-scene="title"] #cv { opacity: 0; }
 
@@ -189,3 +189,23 @@ body.ink.heroes .champ-panel > h2 { font-size: 2.9rem; }
 body.ink.heroes[data-scene="champion"] #screen { padding-top: calc(42vh + var(--sa-t)); background: none; }
 body.ink.heroes .champ-panel .pennant, body.ink.heroes .champ-panel > .crest { display: none; }
 .nb { white-space: nowrap; }
+
+/* a menu longer than the screen fades out at the bottom and says so, instead of cutting a line in half */
+body.ink #screen.more:not(:has(.panel.setup))::after { content: 'More below \25BE'; position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; height: 78px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(10px + var(--sa-b));
+  background: linear-gradient(transparent, #0F0B16 62%); color: #F6EFDF; font: 700 1.05rem/1 var(--font-text); pointer-events: none; }
+@media (min-width: 760px) and (min-height: 621px) { body.ink:is([data-scene="pause"], [data-scene="soPause"], [data-scene="break"], [data-scene="final"]) #screen { padding-top: 112px; } } /* clear of the scoreboard, its tilted colour plate included */
+
+/* the home crowd's meter says what it is */
+body.ink .sb-crowd-l { font: 700 .82rem/1 var(--font-text); letter-spacing: .08em; color: #5A4A3C; margin-top: 3px; }
+@media (max-height: 520px) { body.ink .sb-crowd-l { display: none; } }
+
+/* the match-up card that stands in while the gym is built */
+#hold { position: absolute; inset: 0; z-index: 3; overflow: hidden; background: #0F0B16; }
+#hold[hidden] { display: none; }
+.hold-t { position: absolute; top: 0; bottom: 0; width: 62%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(circle, rgba(15, 11, 22, .28) 32%, transparent 34%) 0 0 / 14px 14px, var(--tc); }
+.hold-a { left: 0; padding-right: 16%; clip-path: polygon(0 0, 100% 0, 74% 100%, 0 100%); }
+.hold-h { right: 0; padding-left: 16%; clip-path: polygon(26% 0, 100% 0, 100% 100%, 0 100%); }
+.hold-t img { width: clamp(72px, 12vw, 150px); height: auto; filter: drop-shadow(5px 5px 0 #0F0B16); }
+.hold-t b { padding: 6px 18px 2px; background: #0F0B16; color: #F6EFDF; font: 400 clamp(1.7rem, 4vw, 3.4rem)/1.05 var(--font-display); letter-spacing: .03em; text-align: center; transform: skewX(-9deg); }
+#hold i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) skewX(-9deg); padding: 8px 18px 2px; background: #F6EFDF; color: #0F0B16; font: 400 clamp(2rem, 5vw, 4rem)/1 var(--font-display); box-shadow: 5px 5px 0 #B8442E; }
+#hold p { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 7px 14px; background: #0F0B16; color: #F6EFDF; font: 700 1rem/1.3 var(--font-text); text-align: center; }

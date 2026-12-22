@@ -50,8 +50,9 @@ export function makePost(renderer, scene, camera, tier) {
   const PP = THREE.PP;
   // the tone-mapping effect does the work now: the scene target stays linear HDR
   renderer.toneMapping = THREE.NoToneMapping;
-  const composer = new PP.EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: cfg.msaa });
-  composer.addPass(new PP.RenderPass(scene, camera));
+  const composer = new PP.EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: cfg.msaa, stencilBuffer: ink });
+  const base = new PP.RenderPass(scene, camera); composer.addPass(base);
+  if (ink) base.clearPass.setClearFlags(true, true, true); // (the stencil holds your player's shape: players3d.js ghostMaterial)
   // cinema: depth of field and motion blur in HDR, before the grade; off in live play. High only: on a phone (medium) the
   // half-resolution bokeh smeared the wall text and pennants into blotches, so a replay there stays sharp and gets the vignette.
   const dof = tier === 'high' ? new PP.DepthOfFieldEffect(camera, { focusDistance: 30, focusRange: 12, bokehScale: 5, resolutionScale: 0.5 }) : null;
@@ -83,7 +84,7 @@ export function makePost(renderer, scene, camera, tier) {
     setCinema(on, focus) {
       this.cinema = !!on;
       if (cine) cine.enabled = !!on;
-      vig.darkness = on ? 0.45 : 0.0;
+      vig.darkness = on ? (ink ? 0.22 : 0.45) : 0.0;
       if (on && focus && dof) dof.target.copy(focus);
       if (!on) primed = false;
     },

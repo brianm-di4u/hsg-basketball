@@ -92,7 +92,7 @@ function init(stage) {
   stage.insertBefore(cv, stage.firstChild);
   G3.canvas = cv;
   // no canvas MSAA: post.js renders into its own (multisampled on high) target
-  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: inkOn() });
   r.info.autoReset = false; // the composer renders several passes a frame; draw3d resets the counters once
   // a lost context (driver reset, memory pressure on a phone) drops back to the classic 2D court
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G3.state = 'lost'; G3.err = 'WebGL context lost'; cv.style.visibility = 'hidden'; if (G3.onLost) G3.onLost(); });
@@ -264,17 +264,18 @@ function frameCamera(dt, scene) {
     const portrait = G3.H > G3.W;
     const fov = portrait ? 50 : 40;
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
-    const pitch = (portrait ? 32 : 26) * Math.PI / 180, hf = 2 * Math.atan(Math.tan((fov * Math.PI / 180) / 2) * (G3.W / G3.H));
-    const D = (portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (inkOn() && portrait ? 0.38 : 0.3) * (G3.rimZoom || 0));
+    const near = inkOn() && portrait, zoom = G3.rimZoom || 0, yaw = near ? 0.85 * zoom : 0;
+    const pitch = (portrait ? 32 - (near ? 13 * zoom : 0) : 26) * Math.PI / 180, hf = 2 * Math.atan(Math.tan((fov * Math.PI / 180) / 2) * (G3.W / G3.H));
+    const D = (near ? 13 + 1.5 * (G3.backV || 0) : portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (near ? 0.42 : 0.3) * zoom);
     const tx = G3.camX - HL + vert * ((portrait ? 3 : 4) - 5 * (G3.backV || 0)), tz = G3.camZ * (portrait ? 0.85 - 0.35 * (G3.backV || 0) : 0.5); // (on defence it also swings less to the side, so the basket stays in frame)
     const sh = scene.shake ? (Math.random() - 0.5) * scene.shake * 0.5 : 0;
-    let px = tx - vert * Math.cos(pitch) * D;
+    let px = tx - vert * Math.cos(pitch) * D * Math.cos(yaw);
     if (inkOn() && Math.abs(px) > CAM_WALL) { // never back through the end wall: stop short of it and open the lens to keep the court's width
       px = Math.sign(px) * CAM_WALL;
       const near = Math.hypot(tx - px, Math.sin(pitch) * D), wide = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * D / near) * 180 / Math.PI;
       cam.fov = Math.min(fov + 14, wide); cam.updateProjectionMatrix();
     }
-    cam.position.set(px + sh, 3 + Math.sin(pitch) * D, tz + sh);
+    cam.position.set(px + sh, 3 + Math.sin(pitch) * D, tz + sh + Math.cos(pitch) * D * Math.sin(yaw)); // (from the side the lights are on, so the dunker does not hide the ring)
     cam.up.set(0, 1, 0);
     // (ink: closing in on the rim looks up at it, and a wide screen leaves the scoreboard's height above the ring)
     cam.lookAt(tx, !inkOn() ? 3 : portrait ? 3 + 3.6 * (G3.rimZoom || 0) : 4.6, tz);
@@ -405,16 +406,24 @@ function ringColour(T) { const k = T.colors.primary; if (!RINGS.has(k)) RINGS.se
 function keepApart(list, dt) {
   const off = G3.apart || (G3.apart = new Map());
   if (!inkOn()) return off;
-  const want = list.map(() => [0, 0]);
-  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-    const a = list[i].pl, b = list[j].pl; if (a.pin || b.pin || (a.y || 0) > 0.3 || (b.y || 0) > 0.3) continue;
-    let dx = b.x - a.x, dz = b.z - a.z; const d = Math.hypot(dx, dz); if (d >= 2.9) continue;
-    if (d < 0.05) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }
-    const p = (2.9 - d) / 2; want[i][0] -= dx * p; want[i][1] -= dz * p; want[j][0] += dx * p; want[j][1] += dz * p;
+  const want = list.map(() => [0, 0]), M = G3.camera.matrixWorld.elements, rl = Math.hypot(M[0], M[2]) || 1, rx = M[0] / rl, rz = M[2] / rl; // the camera's right, on the floor
+  const side = G3.apartSide || (G3.apartSide = new Map()), hold = (it) => (/shoot|layup/.test(it.pl.act) ? 0 : it.user ? 0.5 : 1), up = (it) => it.pl.pin || (it.pl.y || 0) > 0.3;
+  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    if (up(list[i]) || up(list[j])) continue;
+    const a = list[i].pl, b = list[j].pl, ha = hold(list[i]), hb = hold(list[j]), hs = ha + hb; if (!hs) continue;
+    let dx = b.x + want[j][0] - a.x - want[i][0], dz = b.z + want[j][1] - a.z - want[i][1]; const d = Math.hypot(dx, dz); if (d > 7) continue;
+    const go = (ux, uz, p) => { want[i][0] -= ux * p * ha / hs; want[i][1] -= uz * p * ha / hs; want[j][0] += ux * p * hb / hs; want[j][1] += uz * p * hb / hs; };
+    if (d < 2.9) { if (d < 0.05) { dx = 1; dz = 0; } else { dx /= d; dz /= d; } go(dx, dz, 2.9 - d); dx *= 2.9; dz *= 2.9; }
+    // one behind the other for the camera: step them apart across the picture. The side is kept until they have clearly
+    // crossed, and two who are only running past each other are left alone
+    const lat = dx * rx + dz * rz, dep = Math.abs(dx * rz - dz * rx), key = Math.min(a.idx, b.idx) * 32 + Math.max(a.idx, b.idx), flip = a.idx < b.idx ? 1 : -1;
+    let s = side.get(key); if (s == null || G3.snap || Math.abs(lat) > 0.8) { s = (lat < 0 ? -1 : 1) * flip; side.set(key, s); } s *= flip;
+    const gap = 2.1 - s * lat, pace = Math.hypot((a.vx || 0) - (b.vx || 0), (a.vz || 0) - (b.vz || 0));
+    if (gap > 0) go(rx * s, rz * s, gap * Math.max(0, 1 - dep / 7) * Math.max(0, 1 - Math.max(0, pace - 5) / 8) * 0.8);
   }
-  const e = G3.snap ? 1 : Math.min(1, dt * 7);
+  const e = G3.snap ? 1 : Math.min(1, dt * 6);
   list.forEach((it, i) => {
-    const id = it.pl.idx ?? 0, c = off.get(id) || [0, 0], w = want[i], L = Math.hypot(...w), k = L > 1.05 ? 1.05 / L : 1;
+    const id = it.pl.idx ?? 0, c = off.get(id) || [0, 0], w = want[i], L = Math.hypot(...w), k = L > 1.5 ? 1.5 / L : 1;
     c[0] += (w[0] * k - c[0]) * e; c[1] += (w[1] * k - c[1]) * e;
     if (Math.abs(c[0]) + Math.abs(c[1]) < 0.004) c[0] = c[1] = 0;
     off.set(id, c);
@@ -552,6 +561,7 @@ export function draw3d(scene, fx) {
       if (along > 0 && along < L - 2.5 && across < 3.2) pm.root.visible = false;
     }
   }
+  if (inkOn()) G3.ball.renderOrder = G3.ball.children[0].renderOrder = 1.5; // over your player's outline, under his body
   G3.ball.scale.setScalar(G3.camOverride && !G3.camOverride.attract ? 0.95 : 1.12);
   // ball: in the hand when held (the sim keeps its own carry point for the rules)
   const B = G3.ball;
@@ -574,8 +584,10 @@ export function draw3d(scene, fx) {
     if (sh && sh.type === 'dunk' && G3.dunkHand && G3.time - G3.dunkHand.at < 0.3) {
       const u = Math.min(1, sh.t / sh.T), rx = rimFor(m.dir[sh.team]) - HL, rz = COURT.rimZ - HW;
       G3._rt = G3._rt || new THREE.Vector3();
-      if (u < 0.4) B.position.lerpVectors(G3.dunkHand.p, G3._rt.set(rx, Math.max(10.55, G3.dunkHand.p.y - 0.1), rz), u / 0.4);
-      else B.position.set(rx, 10.55 + (9.3 - 10.55) * ((u - 0.4) / 0.6), rz);
+      const cut = inkOn() ? 0.26 : 0.4;
+      if (u < cut) B.position.lerpVectors(G3.dunkHand.p, G3._rt.set(rx, Math.max(10.55, G3.dunkHand.p.y - 0.1), rz), u / cut);
+      else B.position.set(rx, 10.55 + (9.3 - 10.55) * ((u - cut) / (1 - cut)), rz);
+      if (inkOn() && u >= cut && G3.slamShot !== sh) { G3.slamShot = sh; if (!scene.reduced) G3.venue.hoops[rx > 0 ? 1 : 0].bend = 1; } // the ring gives as the ball goes through it, not after
     }
     const d = B.position.distanceTo(prev);
     if (d < 6) { G3.ballSpin += d / 0.4; B.rotation.set(G3.ballSpin * 0.7, 0, -G3.ballSpin); }
@@ -619,7 +631,7 @@ export function draw3d(scene, fx) {
     if (G3.noFlash) h.flash = 0;
     h.flash = Math.max(0, h.flash - dt * 6); h.shake = Math.max(0, h.shake - dt * 2.5);
     const rm = h.rim.material; rm.emissive.copy(rm.userData.baseEmissive).lerp(inkOn() ? new THREE.Color(2.4, 1.25, 0.16) : new THREE.Color(3.4, 1.4, 0.5), h.flash);
-    h.bend = Math.max(0, (h.bend || 0) - dt * 2.2); const give = h.bend * h.bend * 0.34 * Math.cos((1 - h.bend) * 14);
+    h.bend = Math.max(0, (h.bend || 0) - dt * 2.2); const give = h.bend * h.bend * (inkOn() ? 0.55 : 0.34) * Math.cos((1 - h.bend) * 14);
     h.rim.position.y = h.rimBaseY - give + Math.sin(G3.time * 42) * h.shake * 0.07; if (inkOn()) h.net.position.y = h.rimBaseY - give;
     h.g.position.z = Math.sin(G3.time * 31) * h.shake * 0.05;
     const sc = m && m.rules && m.rules.shotClock ? (m.clock.shotOff ? '--' : String(Math.ceil(Math.max(0, m.clock.shot - 0.001)))) : '';
@@ -687,7 +699,7 @@ export function impact(kind, idx, side = null) {
   const at = side != null ? { x: COURT.rimX[side] - HL, y: 9.6, z: COURT.rimZ - HW } : pm ? { x: pm.root.position.x, y: pm.root.position.y + 5, z: pm.root.position.z } : null;
   if (!at) return;
   G3.impact.fire(kind, at, pm ? pm.mat.userData.u.uRim.value : LOOK.u.uInkEnvRim.value);
-  if (kind === 'dunk' && side != null && G3.venue) G3.venue.hoops[side].bend = 1; // the ring gives under him and springs back
+  if (kind === 'dunk' && side != null && G3.venue && G3.venue.hoops[side].bend < 0.3) G3.venue.hoops[side].bend = 1; // the ring gives under him and springs back
   if (o.lines && idx >= 0) hit(idx, o.lines, o.panel, side);
 }
 export const lastDunker = () => (G3.dunkHand && G3.time - G3.dunkHand.at < 0.6 ? G3.dunkHand.idx : -1);
@@ -719,7 +731,14 @@ function inkFrame(scene, dt) {
       if (o.panel) {
         o.panelC = rimColor(it.kit, G3._pc || (G3._pc = new THREE.Color()));
         // a dunk keeps its ring and net in the picture
-        const hoop = h.side != null ? G3.venue.hoops[h.side] : null, keep = [pm.root, G3.ball], drop = (c) => { c.visible = false; (G3.cut || (G3.cut = [])).push(c); };
+        const hoop = h.side != null ? G3.venue.hoops[h.side] : null, keep = [pm.root, G3.ball];
+        if (hoop) { // the ball is shown going down through the ring, in front of a drawn board
+          const pb = G3.panelBoard || (G3.panelBoard = panelBoard(G3.scene));
+          G3.ballWas = (G3._bw || (G3._bw = new THREE.Vector3())).copy(G3.ball.position); G3.ball.position.set(hoop.rimX, COURT.rimY + 0.34, 0);
+          pb.position.x = COURT.boardX[h.side] - HL; pb.visible = true; keep.push(pb);
+        }
+        const drop = (c) => { c.visible = false; (G3.cut || (G3.cut = [])).push(c); };
+        for (const c of keep) c.updateMatrixWorld(true);
         post.drawStar(hoop ? [...keep, hoop.rim, hoop.net] : keep, G3.camera);
         for (const c of G3.scene.children) if (!keep.includes(c) && !c.isLight && c.visible && !(hoop && c === G3.venue.g)) drop(c);
         if (hoop) { for (const c of G3.venue.g.children) if (c !== hoop.g && c.visible) drop(c); for (const c of hoop.g.children) if (c !== hoop.rim && c !== hoop.net && c.visible) drop(c); }
@@ -729,7 +748,17 @@ function inkFrame(scene, dt) {
   } else G3.hitFx = null;
   post.frame(o);
 }
-function uncut() { if (G3.cut) { for (const c of G3.cut) c.visible = true; G3.cut = null; } }
+// the backboard of the dunk panel: a chalk frame and its shooter's square, only ever shown there
+function panelBoard(scene) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: '#F6EFDF' }), bar = (h, w, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, h, w), mat); m.position.set(0, y, z); g.add(m); };
+  const w = COURT.boardZ1 - COURT.boardZ0, y0 = COURT.boardY0, y1 = COURT.boardY1, mid = (y0 + y1) / 2;
+  bar(0.22, w, y0, 0); bar(0.22, w, y1, 0); bar(y1 - y0, 0.22, mid, w / 2); bar(y1 - y0, 0.22, mid, -w / 2);
+  bar(0.15, 2, y0 + 0.5, 0); bar(0.15, 2, y0 + 2, 0); bar(1.5, 0.15, y0 + 1.25, 1); bar(1.5, 0.15, y0 + 1.25, -1);
+  g.visible = false; scene.add(g); return g;
+}
+function uncut() {
+  if (G3.ballWas) { G3.ball.position.copy(G3.ballWas); G3.ballWas = null; G3.panelBoard.visible = false; }
+  if (G3.cut) { for (const c of G3.cut) c.visible = true; G3.cut = null; } }
 function ctx0(m) { return m && (m.phase === 'inbound' || m.phase === 'ft' || m.phase === 'dead'); }
 function drawShotClock3(dg, txt) {
   if (dg.last === txt) return; dg.last = txt;

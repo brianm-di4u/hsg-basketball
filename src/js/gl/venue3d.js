@@ -257,6 +257,12 @@ function makeHoop(side, padColor, capColor) {
   const bw = COURT.boardZ1 - COURT.boardZ0, bh = COURT.boardY1 - COURT.boardY0;
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12, bh, bw), new THREE.MeshPhysicalMaterial({ color: C('#CFE9F2'), roughness: 0.04, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false, clearcoat: 1, envMapIntensity: 1.6 }));
   glass.position.set(boardX, (COURT.boardY0 + COURT.boardY1) / 2, 0); g.add(glass);
+  if (inkOn()) { // the drawn shine on the glass: two slanted chalk bars
+    const cv = canvas(192, 112), c = cv.getContext('2d'); c.fillStyle = '#fff';
+    for (const [x, w, a] of [[108, 24, 0.62], [142, 8, 0.45]]) { c.globalAlpha = a; c.beginPath(); c.moveTo(x, 6); c.lineTo(x + w, 6); c.lineTo(x + w - 62, 106); c.lineTo(x - 62, 106); c.fill(); }
+    const shine = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.3, bh - 0.3), new THREE.MeshBasicMaterial({ map: texOf(cv), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    shine.rotation.y = dir * Math.PI / 2; shine.position.set(boardX + dir * 0.08, (COURT.boardY0 + COURT.boardY1) / 2, 0); g.add(shine);
+  }
   const lineM = new THREE.MeshStandardMaterial({ color: C('#F7F7F2'), roughness: 0.5 });
   const fr = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lineM); m.position.set(x, y, z); g.add(m); };
   const T = 0.16;
@@ -462,10 +468,11 @@ function pennantCanvas(p, team) {
 function scorerTable(len, home, away, arena) {
   const g = new THREE.Group();
   const cv = canvas(1024, 112), c = cv.getContext('2d');
-  const base = arena ? '#10131C' : '#17151C';
+  const base = inkOn() ? (arena ? '#22305E' : '#3A3148') : arena ? '#10131C' : '#17151C'; // (ink: a cloth with some light in it; the dark one read as a black slab up close)
   c.fillStyle = base; c.fillRect(0, 0, 1024, 112);
   const band = arena ? '#1E3F8A' : home.colors.primary;
   c.fillStyle = band; c.fillRect(0, 0, 1024, 14); c.fillRect(0, 98, 1024, 14);
+  if (inkOn()) { c.fillStyle = '#F6EFDF'; c.fillRect(0, 14, 1024, 3); c.fillRect(0, 95, 1024, 3); c.fillStyle = 'rgba(15,11,22,0.4)'; for (let x = 0; x < 1024; x += 9) for (let k = 0; k < 4; k++) { c.beginPath(); c.arc(x + (k % 2) * 4.5, 91 - k * 7, 3.1 - k * 0.7, 0, 7); c.fill(); } }
   c.font = '900 52px "Arial Black", Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   const ink = arena ? '#D4AF37' : [home.colors.secondary, home.colors.accent, '#FFFFFF'].find((x) => contrast(x, base) >= 3);
   c.fillStyle = ink;
@@ -474,7 +481,7 @@ function scorerTable(len, home, away, arena) {
   c.fillText('HOME', 90, 58); c.fillText('GUEST', 934, 58);
   const front = new THREE.MeshStandardMaterial({ map: texOf(cv), roughness: 0.5 });
   const dark = new THREE.MeshStandardMaterial({ color: C(base), roughness: 0.55 });
-  const top = new THREE.MeshStandardMaterial({ color: C('#2A2730'), roughness: 0.35 });
+  const top = new THREE.MeshStandardMaterial({ color: C(inkOn() ? '#7A6E8E' : '#2A2730'), roughness: 0.35 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(len, 2.5, 2.2), [dark, dark, top, dark, front, dark]);
   body.position.set(0, 1.25, -(HW + 4.8)); body.castShadow = true;
   g.add(body);

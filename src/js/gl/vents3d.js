@@ -24,7 +24,10 @@ export function makeVents(HL, HW) {
   const mat = new THREE.ShaderMaterial({
     uniforms: { uScale: { value: 600 }, uColor: { value: new THREE.Color(0xf1ece0) } },
     vertexShader: 'attribute float aSize; attribute float aAlpha; varying float vA; uniform float uScale; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = aAlpha; gl_PointSize = max(1.0, aSize * uScale / -mv.z); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'uniform vec3 uColor; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uColor, smoothstep(1.0, 0.15, d) * vA); }',
+    // (ink: a drawn puff with a clean edge and a lit side; the soft one read as a purple smudge over the crowd)
+    fragmentShader: inkOn()
+      ? 'uniform vec3 uColor; varying float vA; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p), lit = smoothstep(0.62, 0.7, length(p - vec2(-0.26, -0.3))); gl_FragColor = vec4(uColor * mix(1.25, 0.86, lit), smoothstep(1.0, 0.93, d) * vA); }'
+      : 'uniform vec3 uColor; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uColor, smoothstep(1.0, 0.15, d) * vA); }',
     transparent: true, depthWrite: false, depthTest: true,
   });
   const points = new THREE.Points(geo, mat);
@@ -44,9 +47,10 @@ export function makeVents(HL, HW) {
         const t = (time / LIFE + k / per + v * 0.23) % 1;
         const slow = 0.55 + 0.45 * Math.sin(time * 0.31 + v * 2.3), breathe = slow + (1 - slow) * boost; // each vent swells and eases on its own slow beat; a full gauge holds them swollen
         const sway = Math.sin(t * 5 + i * 1.7) * 0.9 * t;
-        pos[i * 3] = vx - HL + sway; pos[i * 3 + 1] = 0.4 + t * RISE; pos[i * 3 + 2] = vz - HW + Math.cos(t * 4 + i) * 0.6 * t;
+        pos[i * 3] = vx - HL + sway; pos[i * 3 + 1] = 0.4 + t * (inkOn() ? 3.6 + 6.4 * boost : RISE); pos[i * 3 + 2] = vz - HW + Math.cos(t * 4 + i) * 0.6 * t;
         size[i] = (SIZE[0] + (SIZE[1] - SIZE[0]) * t) * (1 + BOOST_SIZE * boost);
-        alpha[i] = ALPHA * (inkOn() ? 0.34 + 0.9 * boost : 1 + BOOST_ALPHA * boost) * breathe * Math.pow(Math.sin(Math.PI * t), 1.3);
+        if (inkOn()) size[i] = (0.5 + 1.3 * Math.sin(Math.PI * Math.min(1, t * 1.02))) * (0.75 + 0.9 * boost) * (0.8 + 0.4 * ((i * 0.37) % 1)); // it swells, then shrinks away
+        alpha[i] = inkOn() ? (0.3 + 0.2 * boost) * breathe * Math.min(1, 8 * t * (1 - t)) : ALPHA * (1 + BOOST_ALPHA * boost) * breathe * Math.pow(Math.sin(Math.PI * t), 1.3);
       }
       if (drawn !== n) { geo.setDrawRange(0, n); drawn = n; }
       geo.attributes.position.needsUpdate = geo.attributes.aSize.needsUpdate = geo.attributes.aAlpha.needsUpdate = true;

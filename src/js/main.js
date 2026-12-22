@@ -686,6 +686,7 @@ function render() {
     scr.scrollTop = 0;
   }
   if (!IN_PLAY.has(sc) || state.paused) paHide();
+  if (state.holding && sc !== 'game') holdCard(false);
   if (!IN_PLAY.has(sc) || state.paused) { const cc = $('#coach'); if (cc) cc.hidden = true; if (state.coach) { state.coach.cur = null; state.coach.t = 0; } }
   const showSB = OVER_GAME.has(sc) && (state.match || state.so);
   syncAudio();
@@ -723,12 +724,24 @@ const artPending = () => inkOn() && (state.busy3d === true || (is3d() && HQ.stat
 function artHold(dt) {
   const m = state.match;
   if (state.scene !== 'game' || !m || m.phase !== 'tipoff' || !artPending() || (state.holdT || 0) > HOLD_MAX) {
-    state.holdT = 0; if (state.holding) { state.holding = false; paHide(); }
+    state.holdT = 0;
+    if (state.holding && state.scene === 'game' && (state.holdOut = (state.holdOut || 0) + 1) <= 6) return true; // the finished gym draws its first frames behind the card
+    if (state.holding) holdCard(false);
     return false;
   }
   state.holdT = (state.holdT || 0) + dt;
-  if (!state.holding && state.holdT > 0.5) { state.holding = true; const el = $('#pa'); if (el) { $('#pa-k').textContent = 'One moment'; $('#pa-t').textContent = 'The teams are taking the floor.'; el.hidden = false; } }
+  if (!state.holding) holdCard(true);
   return true;
+}
+// While the gym is still being built: the match-up, drawn full frame, then one cut to the finished floor.
+function holdCard(on) {
+  const el = $('#hold'), m = state.match; state.holding = on; state.holdOut = 0; if (!el) return;
+  if (on && m) {
+    const side = (T, k) => `<div class="hold-t hold-${k}" style="--tc:${T.colors.primary};--tc2:${T.colors.secondary}"><img src="${crestSrc(T)}" width="96" height="96" alt=""><b>${UI.esc(T.short)}</b></div>`;
+    const gym = m.venueInfo && m.venueInfo.kind === 'arena' ? FINALS.name : m.teams[0].gym || '';
+    el.innerHTML = `${side(m.teams[1], 'a')}${side(m.teams[0], 'h')}<i>VS</i><p>${gym ? UI.esc(gym) + '. ' : ''}The teams are taking the floor.</p>`;
+  }
+  el.hidden = !on;
 }
 function loopNeeded() {
   if (IN_PLAY.has(state.scene) && !state.paused) return true;
@@ -939,10 +952,10 @@ function replayScene(m) {
   }
   const sx0 = rp.shooter.x, sz0 = rp.shooter.z;
   const ux = sx0 - rx, uz = sz0 - 25, ul = Math.hypot(ux, uz) || 1;
-  const back = 13, side = 4;
+  const port = !!(R.v && R.v.portrait), back = 13, side = 4;
   const px = sx0 + ux / ul * back - uz / ul * side, pz = sz0 + uz / ul * back + ux / ul * side;
-  const tx = ball.x * 0.3 + rx * 0.5 + sx0 * 0.2, ty = Math.max(5.5, ball.y * 0.5 + 3.5), tz = ball.z * 0.3 + 25 * 0.5 + sz0 * 0.2;
-  G3.camOverride = { p: [px, 6, pz], t: [tx, ty, tz], fov: R.v && R.v.portrait ? 56 : 40, focus: [sx0, sz0] };
+  const tx = ball.x * 0.3 + rx * 0.5 + sx0 * 0.2, ty = Math.max(5.5, ball.y * 0.5 + 3.5) - (inkOn() && port ? 1.3 : 0), tz = ball.z * 0.3 + 25 * 0.5 + sz0 * 0.2;
+  G3.camOverride = { p: [px, 6, pz], t: [tx, ty, tz], fov: port ? (inkOn() ? 45 : 56) : 40, focus: [sx0, sz0] };
   return { players, ball, camX: ball.x };
 }
 
@@ -1146,6 +1159,7 @@ function drawFrame(dt) {
     // the title moment: a slow sweep of the finals arena with the crowd on its feet
     const tt = performance.now() / 1000, ang = Math.sin(tt * 0.08) * 0.7, port = R.v && R.v.portrait;
     G3.camOverride = { attract: true, p: [47 + Math.sin(ang) * (port ? 48 : 60), port ? 26 : 22, 25 + Math.cos(ang) * (port ? 48 : 60)], t: [47, port ? 3 : 5, 4], fov: port ? 62 : 40 };
+    if (inkOn() && (state.confT = (state.confT || 0) + dt) > 0.4) { state.confT = 0; confetti(['#D4A017', '#F4F1EA', t.colors.primary, t.colors.secondary], 26); } // it keeps falling as long as the screen is up
   } else if (G3.camOverride && G3.camOverride.attract) { G3.camOverride = null; R.snap = true; }
   const heroes = menuHeroes(sc, key);
   draw({ venue, dt, camX: 47, camZ: 25, players: heroes, cheer: sc === 'champion' ? 1 : 0 });
@@ -1160,7 +1174,7 @@ const heroBand = (sc) => is3d() && inkOn() && !R.reduced && !!(R.v && R.v.portra
 // a posed player held at a place on the screen (scene3d.js pinned): pin { x, y, k, turn }
 function posed(k, i, side, act, pin, slot = 0) {
   const T = team(k), roster = heroRoster(k, (state.season && state.season.program) || state.pick.program || 'boys');
-  return { pl: { idx: 300 + i, t: i, x: 47, z: 25, y: 0, vx: 0, vz: 0, act, actT: 0, meter: 0, pin }, r: roster[slot] || roster[0], kit: kitFor(T, side), home: side === 'home', user: false };
+  return { pl: { idx: 300 + i, t: i, x: 47, z: 25, y: 0, vx: 0, vz: 0, act, actT: 0, meter: 0, pin, smile: state.scene === 'champion' ? 1 : { ball: 0.7, hips: 0.4 }[pin.stance] || 0 }, r: roster[slot] || roster[0], kit: kitFor(T, side), home: side === 'home', user: false };
 }
 // The title's player: beside the menu slab on a wide screen, under the card on an upright phone.
 function titleHero() {
@@ -1201,7 +1215,8 @@ function menuHeroes(sc, key) {
     const two = sc === 'select' ? [[state.pick.home || key, 'home'], [state.pick.away || 'lakeside', 'away']] : [[key, 'home'], [key, 'home']];
     const first = heroSlots(two[0][0]), slot = [first[0], two[0][0] === two[1][0] ? first[1] : heroSlots(two[1][0], heroRoster(two[0][0], (state.season && state.season.program) || state.pick.program || 'boys')[first[0]])[0]];
     const st = HERO_STANCES[sc] || HERO_STANCES.hub;
-    return two.map(([s, sd], i) => posed(s, i, sd, 'idle', { x: i === 0 ? -x : x, y, k, turn: i === 0 ? 0.42 : -0.42, stance: st[i] }, slot[i]));
+    const inX = (q) => x - (q === 'ball' ? 0.035 : 0); // (a ball on the hip needs a little more room at the edge)
+    return two.map(([s, sd], i) => posed(s, i, sd, 'idle', { x: i === 0 ? -inX(st[0]) : inX(st[1]), y, k, turn: i === 0 ? 0.42 : -0.42, stance: st[i] }, slot[i]));
   }
   if (!is3d() || R.reduced || (R.v && R.v.portrait) || !['select', 'hub', 'roster', 'champion', 'seasonSetup', 'challenges', 'trophies'].includes(sc)) return [];
   const program = (state.season && state.season.program) || state.pick.program || 'boys';
@@ -1213,7 +1228,7 @@ function menuHeroes(sc, key) {
   sides.forEach(([k, side], i) => {
     const T = team(k), roster = heroRoster(k, program), r = roster[inkOn() ? heroSlots(k)[i] : i === 0 ? 0 : 2] || roster[0];
     const x = 47 + (i === 0 ? -7.6 : 7.6), z = 26.5;
-    out.push({ pl: { idx: 300 + i, t: i, x, z, y: 0, vx: 0, vz: 0, act: sc === 'champion' ? (inkOn() ? 'idle' : 'celebrate') : i === 0 ? 'fold' : 'idle', stance: sc === 'champion' && inkOn() ? HERO_STANCES.champion[i] : null, actT: 0, meter: 0, lookAt: [47 + (i === 0 ? 2 : -2), 41.5] },
+    out.push({ pl: { idx: 300 + i, t: i, x, z, y: 0, vx: 0, vz: 0, act: sc === 'champion' ? (inkOn() ? 'idle' : 'celebrate') : i === 0 ? 'fold' : 'idle', stance: sc === 'champion' && inkOn() ? HERO_STANCES.champion[i] : null, smile: sc === 'champion' ? 1 : 0, actT: 0, meter: 0, lookAt: [47 + (i === 0 ? 2 : -2), 41.5] },
       r, kit: kitFor(T, side), home: side === 'home', user: false });
   });
   return out;
@@ -1398,7 +1413,7 @@ function updateScoreboard(force) {
     };
     const shotTxt = !m.rules.shotClock ? '' : m.clock.shotOff ? '--' : Math.ceil(Math.max(0, m.clock.shot - 0.001));
     const low = m.rules.shotClock && !m.clock.shotOff && m.clock.shot > 0 && m.clock.shot <= SHOT_WARN; // red under five seconds (S2-06)
-    const crowd = m.crowdTeam >= 0 ? `<span class="sb-crowd" role="img" aria-label="Home crowd ${Math.round(m.crowd * 100)} percent"><i style="width:${Math.round(m.crowd * 100)}%"></i></span>` : '';
+    const crowd = m.crowdTeam >= 0 ? `${inkOn() ? '<small class="sb-crowd-l" aria-hidden="true">CROWD</small>' : ''}<span class="sb-crowd" role="img" aria-label="Home crowd ${Math.round(m.crowd * 100)} percent"><i style="width:${Math.round(m.crowd * 100)}%"></i></span>` : '';
     const goal = challengeGoal(m);
     html = `${side(0)}<div class="sb-mid"><span class="sb-q">${q}</span><span class="sb-clock">${fmtClock(m.clock.t)}</span>${m.rules.shotClock ? `<span class="sb-shot${low ? ' low' : ''}" title="Shot clock"><small class="sb-shot-l">SHOT</small>${shotTxt}</span>` : '<span class="sb-shot off">CLASSIC</span>'}${crowd}</div>${side(1)}${goal ? `<div class="sb-goal${goal.bad ? ' bad' : ''}">${UI.esc(goal.text)}</div>` : ''}`;
   }

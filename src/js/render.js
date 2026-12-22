@@ -54,9 +54,9 @@ export function burst(kind, x, y, z, n = 24, colors = ['#D4AF37', '#F4F1EA']) {
 export function shake(a) { if (!R.reduced) R.fx.shake = Math.max(R.fx.shake, a); }
 export function netHit(side) { R.fx.net[side] = 1; }
 export function rimHit(side) { R.fx.rim[side] = 1; }
-export function confetti(colors) {
+export function confetti(colors, n = 140) {
   if (R.reduced) return;
-  for (let k = 0; k < 140; k++) R.fx.parts.push({ kind: 'conf', x: R.v.camX + (rnd(R.cosmo) - 0.5) * (R.v.W / R.v.s), y: 18 + rnd(R.cosmo) * 10, z: rnd(R.cosmo) * 50, vx: (rnd(R.cosmo) - 0.5) * 4, vy: -rnd(R.cosmo) * 3, vz: 0, t: 0, life: 6, c: colors[k % colors.length], r: rnd(R.cosmo) });
+  for (let k = 0; k < n; k++) R.fx.parts.push({ kind: 'conf', x: R.v.camX + (rnd(R.cosmo) - 0.5) * (R.v.W / R.v.s), y: 18 + rnd(R.cosmo) * 10, z: rnd(R.cosmo) * 50, vx: (rnd(R.cosmo) - 0.5) * 4, vy: -rnd(R.cosmo) * 3, vz: 0, t: 0, life: 6, c: colors[k % colors.length], r: rnd(R.cosmo) });
 }
 export function fxIdle() { return R.fx.pops.length === 0 && R.fx.parts.length === 0; }
 
@@ -172,7 +172,8 @@ function P2(x, z, y = 0) { const v = R.v; _p2.X = sx(v, x); _p2.Y = sy(v, z, y);
 function drawHud(c, v, P, scene) {
   if (is3d() && !v.portrait) ballHalo(c, P, scene.ball); // landscape only: there the crowd is what sits behind the ball's arc
   R.youBox = null;
-  for (const it of scene.players || []) if (it.user) chevron(c, v, P, it);
+  const close = inkOn() && is3d() && G3.camOverride && !G3.camOverride.attract; // (a close-up marks you only if you are in it)
+  for (const it of scene.players || []) if (it.user && !(close && P(it.pl.x, it.pl.z, it.r.height / 12).Y < 30)) chevron(c, v, P, it);
   if (scene.passTo) passMark(c, v, P, scene.passTo);
   for (const p of R.fx.parts) {
     const q = P(p.x, p.z, p.y), X = q.X, Y = q.Y, s = q.s;
@@ -211,7 +212,7 @@ function drawHud(c, v, P, scene) {
   if (scene.meter) drawMeter(c, v, P, scene.meter);
   if (scene.ftMeter) drawFTMeter(c, v, P, scene.ftMeter);
   if (scene.offscreen && !(is3d() && G3.camOverride)) offscreenArrow(c, v, P, scene.offscreen);
-  if (scene.letterbox) { const h = Math.round(v.H * 0.07); c.fillStyle = '#000'; c.fillRect(0, 0, v.W, h); c.fillRect(0, v.H - h, v.W, h); }
+  if (scene.letterbox && !(inkOn() && v.portrait)) { const h = Math.round(v.H * 0.07); c.fillStyle = '#000'; c.fillRect(0, 0, v.W, h); c.fillRect(0, v.H - h, v.W, h); }
   if (scene.banner) banner(c, v, scene.banner);
   R.slamBox = null;
   // a cinematic close camera (replays, close-ups) carries the moment itself: no card over the ball
@@ -242,7 +243,7 @@ function slamCallout(c, v, P, scene) {
   if (!ref.slot) {
     const pad = v.portrait ? 40 : 24, keep = [];
     if (s.side != null) { const r = P(COURT.rimX[s.side], COURT.rimZ, COURT.rimY); keep.push({ x: r.X - 4 * r.s, y: r.Y - 9 * r.s, w: 8 * r.s, h: 15 * r.s, wt: 4 }); } // the rim, the board and the +3 above it
-    if (inkOn()) keep.push({ x: v.W - 66, y: 0, w: 66, h: v.portrait ? 116 : 120, wt: 5 }); // the pause and sound buttons
+    if (inkOn()) keep.push({ x: v.W - 78, y: 0, w: 78, h: v.portrait ? 128 : 124, wt: 5 }); // the pause and sound buttons
     if (scene.ball) { const b = P(scene.ball.x, scene.ball.z, Math.max(0.4, scene.ball.y)); keep.push({ x: b.X - 2 * b.s - pad, y: b.Y - 2 * b.s - pad, w: 4 * b.s + 2 * pad, h: 4 * b.s + 2 * pad, wt: 4 }); }
     // every player where they are and where they'll be in 0.7 s (play restarts under the card after a make)
     for (const it of scene.players || []) for (const ahead of [0, 0.35, 0.7]) {

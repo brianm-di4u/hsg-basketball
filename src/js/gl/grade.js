@@ -35,6 +35,7 @@ vec3 panel(vec3 c, vec2 uv) {
   bg = mix(bg, uChalk, gDot(uv, 15.0, clamp(1.05 - r * 2.5, 0.0, 0.95)));            // a chalk flash behind the hit, breaking into dots
   float l = gLum(c), cut = star(uv, 0.0);
   vec3 body = l < 0.2 ? uInk : l < 0.5 ? mix(uInk, uPanelC, 0.72) : l < 0.74 ? mix(uPanelC, uChalk, 0.62) : uChalk;
+  if (c.r > 0.42 && c.b < c.r * 0.3) body = c.r > 0.72 ? vec3(1.0, 0.5, 0.12) : vec3(0.86, 0.33, 0.08); // the ball and the ring keep their orange
   vec3 o = mix(bg, uInk, star(uv, 11.0)); o = mix(o, uChalk, star(uv, 7.0)); o = mix(o, uInk, star(uv, 2.2));
   return mix(o, body, step(0.5, cut));
 }

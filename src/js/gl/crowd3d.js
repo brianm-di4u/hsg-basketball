@@ -9,6 +9,8 @@
 // Replaces the photo billboards when the package is in; the billboards stay as the fallback.
 /* global THREE */
 import { CROWD_CLIPS, CROWD_FPS } from './crowd-clips.js';
+import { inkOn } from './look.js';
+import { inkShader, inkify } from './ink-material.js';
 
 const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'clavicle_L', 'clavicle_R', 'upperarm_L', 'upperarm_R', 'forearm_L', 'forearm_R',
   'hand_L', 'hand_R', 'thigh_L', 'thigh_R', 'shin_L', 'shin_R', 'foot_L', 'foot_R'];
@@ -220,8 +222,10 @@ function fanMaterial(body, lod, U) {
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       // (never a fan at the lens: a replay camera can sit right behind a bench)
       .replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;\n diffuseColor.rgb = fanColor(vRest) * uDim;');
+    // (the stands stay a step darker than the court, with a thin room-coloured rim so heads part from the row behind, and one dusk tint holds them together)
+    if (inkOn()) inkShader(sh, { gloss: '0.1', dots: '0.7', rim: 'uInkEnvRim * uDim * (0.55 - 0.42 * uInkSteam)', rimK: '0.4', post: ' reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, inkLum(reflectedLight.directDiffuse) * uInkDusk, 0.46);' });
   };
-  mat.customProgramCacheKey = () => 'fan3d';
+  mat.customProgramCacheKey = () => (inkOn() ? 'fan3dink' : 'fan3d');
   return mat;
 }
 
@@ -302,6 +306,7 @@ export function buildCrowd3d(seats, opts) {
     cheer.forEach((c, i) => { const col = c.color.r + c.color.g + c.color.b < 0.12 ? gold : c.color; poms.setColorAt(i * 2, col); poms.setColorAt(i * 2 + 1, col); });
     poms.frustumCulled = false; poms.userData.dyn = true; g.add(poms);
     // like the fans, never at the lens
+    if (inkOn()) poms.material.flatShading = false;
     poms.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (length(vViewPosition) < 14.0) discard;'); };
   }
   const clipRow = (c, t) => { const k = C3.clipTable[c], f = Math.floor(Math.max(t, 0) * CROWD_FPS); return k.x + (k.z > 0.5 ? ((f % k.y) + k.y) % k.y : Math.min(f, k.y - 1)); };

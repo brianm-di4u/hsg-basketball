@@ -8,7 +8,7 @@ import { createSeason, teamFor, nextGame, recordResult, simCurrent, ROUNDS } fro
 import { createShootout, shootoutTick, forceShootoutShot, cancelShootoutShot, SPOTS } from './shootout.js';
 import { challenge } from './challenges.js';
 import { R, initRender, resize, draw, pop, burst, shake, netHit, rimHit, confetti, is3d, setLook } from './render.js';
-import { G3, load3d, pickTier, info3d, glProbe, resize3d, setTier, animCtl } from './gl/scene3d.js';
+import { G3, load3d, pickTier, info3d, glProbe, resize3d, setTier, animCtl, hit, lastDunker } from './gl/scene3d.js';
 import { startHQ, hqInfo } from './gl/hq.js';
 import { CREST_KEYS, crestURL } from './art.js';
 import { I, pollGamepad, initInput, initTouch, setEnabled, drain, cancelHeld } from './input.js';
@@ -1043,14 +1043,14 @@ function matchEvents(m) {
         announce(`${m.teams[e.t].short} scores ${e.pts}. ${m.teams[0].short} ${m.teams[0].score}, ${m.teams[1].short} ${m.teams[1].score}. ${paScore(m, e)}`.trim());
         break;
       }
-      case 'swish': netHit(rimSide(m.ball.x)); play('swish', { pan: panAt(m, m.ball.x) }); if (e.type === 'dunk') shake(0.6); if (e.type === 'dunk' || (state.mineGrade === 'PERFECT' && e.t === m.user.team)) hitStop(); state.mineGrade = ''; state.lastMake = { dunk: e.type === 'dunk', buzzer: !!(m.ball.shot && m.ball.shot.buzzer), side: rimSide(m.ball.x) }; break;
+      case 'swish': netHit(rimSide(m.ball.x)); play('swish', { pan: panAt(m, m.ball.x) }); if (e.type === 'dunk') { shake(0.6); hit(lastDunker()); } if (e.type === 'dunk' || (state.mineGrade === 'PERFECT' && e.t === m.user.team)) hitStop(); state.mineGrade = ''; state.lastMake = { dunk: e.type === 'dunk', buzzer: !!(m.ball.shot && m.ball.shot.buzzer), side: rimSide(m.ball.x) }; break;
       case 'rim': if (state.mineShotAt != null && m.time - state.mineShotAt < 3) haptic('rim'); rimHit(rimSide(m.ball.x)); play('rim', { hard: e.hard, v: m.ball.z < COURT.rimZ - 0.2 ? 0 : m.ball.z > COURT.rimZ + 0.2 ? 1 : 2, pan: panAt(m, m.ball.x) }); if (state.lastShot && m.time - state.lastShot < 2.5) { play('ooh', { pan: panAt(m, m.ball.x) }); bump(0.2); } break;
       case 'bounce': play('bounce', { pan: panAt(m, m.ball.x), far: e.i == null || !isUserBall(m, e.i) }); break;
       case 'floor': play('floor', { pan: panAt(m, m.ball.x) }); break;
       case 'whistle': if (e.why === 'reach' || e.why === 'shoot') play('thud', { pan: panAt(m, m.ball.x) }); play('whistle'); duck(5, 700); if (WHY[e.why]) pop(WHY[e.why], m.ball.x, 8, m.ball.z, '#FFB4A8'); if (e.why === 'shotclock') announce('Shot-clock violation.'); break;
       case 'buzzer': play('buzzer'); haptic('buzzer'); duck(6, 1000); break;
       case 'steal': pop('STEAL!', m.p[e.i].x, 7, m.p[e.i].z, '#FFD84D'); play('steal', { pan: panAt(m, m.p[e.i].x) }); bump(0.15); break;
-      case 'block': pop('BLOCKED!', m.p[e.i].x, 9, m.p[e.i].z, '#FFD84D'); play('block', { pan: panAt(m, m.p[e.i].x) }); bump(0.3); shake(0.4); hitStop(); state.cheer = 0.6; state.cheerTeam = m.p[e.i].t; break;
+      case 'block': pop('BLOCKED!', m.p[e.i].x, 9, m.p[e.i].z, '#FFD84D'); play('block', { pan: panAt(m, m.p[e.i].x) }); bump(0.3); shake(0.4); hit(e.i, 0.8); hitStop(); state.cheer = 0.6; state.cheerTeam = m.p[e.i].t; break;
       case 'andone': pop('AND ONE!', m.p[e.i].x, 8, m.p[e.i].z, '#5FD38A', true); break;
       case 'fouledout': pop('FOULED OUT', m.ball.x, 8, m.ball.z, '#FFB4A8'); announce('A player has fouled out.'); break;
       case 'tip': play('squeak'); break;
@@ -1712,6 +1712,7 @@ const HOOKS = {
         return { x: +sx(R.v, x).toFixed(1), y: +sy(R.v, z, y).toFixed(1), W: R.v.W, H: R.v.H };
       }
       case 'gfx': Object.assign(G3.flags, a[0] || {}); if (a[1]) setTier(a[1]); drawFrame(0); return { ...G3.flags, tier: G3.tier };
+      case 'hit': hit(a[0], a[1]); drawFrame(0); return true; // the impact panel for a player (tests, captures)
       case 'cam': G3.camOverride = a[0] || null; R.snap = true; drawFrame(0); return true;
       case 'anim': { const r = animCtl(a[0]); drawFrame(0); return r; } // 'proc' | 'mixer' | a lab pose { clip, t, mirror } | null
       case 'replay': { // a[2]: a fraction of the clip, or { release: n } = n ticks after the release (negative: before)

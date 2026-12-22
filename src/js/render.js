@@ -89,7 +89,7 @@ export function draw(scene) {
     R.snap = false;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, v.W, v.H);
-    vignette(c, v, scene.venue.kind === 'arena' ? 0.62 : 0.45);
+    if (!(G3.post && G3.post.ink)) vignette(c, v, scene.venue.kind === 'arena' ? 0.62 : 0.45); // the ink look grades its own
     drawHud(c, v, G3.P, scene);
     return;
   }

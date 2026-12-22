@@ -1,0 +1,85 @@
+// The ink look (src/js/gl/look.js, ink-material.js, grade.js): the development switch, the outlines and team rims,
+// the impact panel, and proof that the look never reaches the simulation.
+import { FORCE_3D, ready3d } from './helpers.mjs';
+
+const G = (t, fn, ...a) => t.page.evaluate(fn, a);
+const live = (t, o = {}) => G(t, ([o]) => {
+  const g = window.__game; g.seed(11);
+  g.newGame({ mode: 'exhibition', program: 'boys', home: 'hot-springs', away: 'lake-hamilton', user: 'home', paused: true, ...o });
+  for (let k = 0; k < 40 && g.getState().match.phase !== 'live'; k++) g.step(30);
+  g.step(60);
+}, o);
+// a computer-played stretch, big steps (one drawn frame each), then everything the simulation knows
+const playOut = (t) => G(t, () => {
+  const g = window.__game; g.seed(21);
+  g.newGame({ mode: 'exhibition', program: 'boys', home: 'lakeside', away: 'jessieville', user: 'none', paused: true });
+  for (let k = 0; k < 40; k++) g.step(120);
+  const m = g.getState().match;
+  return JSON.stringify({ score: m.score, clock: m.clock, phase: m.phase, ball: m.ball, players: m.players.map((p) => [p.i, p.x, p.z]) });
+});
+
+export const tests = [
+  {
+    name: 'INK-01: the ink look is the default, ?look=old brings the earlier look back, and both play the same game',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      t.equal((await t.state()).gfx.look.style, 'ink', 'default style');
+      const ink = await playOut(t);
+      const at = new URL(t.page.url());
+      at.searchParams.set('look', 'old');
+      await t.page.goto(at.href);
+      await ready3d(t);
+      t.equal((await t.state()).gfx.look.style, 'old', '?look=old');
+      const old = await playOut(t);
+      t.expect(ink.length > 200, 'the played stretch was recorded');
+      t.equal(ink, old, 'the same seed gives the same score, clock, ball and player positions in both looks');
+      t.equal(await G(t, () => [...window.__G3.players.values()].filter((p) => p.hull).length), 0, 'no outline shells in the old look');
+    },
+  },
+  {
+    name: 'INK-02: every player on the floor has an outline on his own skeleton and a team rim light bright enough to read',
+    initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      for (const [home, away] of [['hot-springs', 'mountain-pine'], ['cutter-morning-star', 'fountain-lake']]) {
+        await live(t, { home, away });
+        const r = await G(t, () => [...window.__G3.players.entries()].filter(([i, p]) => i < 10 && p.root.visible).map(([i, p]) => {
+          const c = p.mat.userData.u.uRim.value;
+          return { i, hull: !!p.hull && p.hull.skeleton === p.mesh.skeleton && p.hull.visible, lum: 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b };
+        }));
+        t.equal(r.length, 10, `${home}: ten players drawn`);
+        t.expect(r.every((p) => p.hull), `${home}: every player outlined`);
+        const dim = r.filter((p) => p.lum < 0.18);
+        t.expect(!dim.length, `${home} v ${away}: rim light reads on both teams (${JSON.stringify(r.map((p) => +p.lum.toFixed(2)))})`);
+      }
+    },
+  },
+  {
+    name: 'INK-03: a hit shows the impact panel for a moment, then focus lines, then play again',
+    viewports: ['desktop'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      await G(t, () => window.__game.act('gfx', {}, 'high')); // (a slow test machine may have stepped the tier down: the panel needs the composer)
+      const seq = await G(t, () => {
+        const g = window.__game, out = [];
+        g.act('hit', 0);
+        for (let k = 0; k < 40; k++) { const h = g.getState().gfx.look.hit; out.push(h ? (h.panel ? 'P' : h.lines > 0 ? 'L' : '-') : '.'); g.step(1); }
+        return out.join('');
+      });
+      t.expect(/^P{4,10}L{8,30}-?\.+$/.test(seq), `panel, then lines, then nothing (${seq})`);
+    },
+  },
+  {
+    name: 'INK-04: with reduced motion there is no impact panel and no focus lines',
+    viewports: ['desktop'], initScript: FORCE_3D, reducedMotion: true,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      await G(t, () => window.__game.act('gfx', {}, 'high'));
+      const seen = await G(t, () => { const g = window.__game, out = []; g.act('hit', 0); for (let k = 0; k < 6; k++) { out.push(g.getState().gfx.look.hit); g.step(1); } return out.filter(Boolean).length; });
+      t.equal(seen, 0, 'no hit effect is drawn');
+    },
+  },
+];

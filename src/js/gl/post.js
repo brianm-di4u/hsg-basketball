@@ -6,6 +6,8 @@
 // Replays and close-ups (setCinema) add, on high, a depth of field focused on the subject and a camera-motion
 // blur (each pixel smeared along its screen motion since the last frame, rebuilt from depth); medium gets a vignette.
 /* global THREE */
+import { LOOK, inkOn } from './look.js';
+import { makeInkGrade } from './grade.js';
 
 // High: 4× MSAA in the scene target, full-strength bloom. Medium: FXAA, half-resolution bloom. Low: no composer.
 const TIERS = { high: { msaa: 4, fxaa: false, bloomScale: 1 }, medium: { msaa: 0, fxaa: true, bloomScale: 0.5 } };
@@ -40,9 +42,11 @@ function makeBlur(PP) {
   return new CameraBlur();
 }
 
+// the ink look maps tones with Khronos' neutral curve: painted colours stay true and only real lamps burn out
+export const plainTone = () => (inkOn() ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping);
 export function makePost(renderer, scene, camera, tier) {
-  const cfg = TIERS[tier];
-  if (!cfg) { renderer.toneMapping = THREE.ACESFilmicToneMapping; return null; }
+  const cfg = TIERS[tier], ink = inkOn();
+  if (!cfg) { renderer.toneMapping = plainTone(); return null; }
   const PP = THREE.PP;
   // the tone-mapping effect does the work now: the scene target stays linear HDR
   renderer.toneMapping = THREE.NoToneMapping;
@@ -56,18 +60,22 @@ export function makePost(renderer, scene, camera, tier) {
   const cine = dof ? new PP.EffectPass(camera, dof, blur) : null;
   if (cine) { cine.enabled = false; composer.addPass(cine); }
   const vig = new PP.VignetteEffect({ offset: 0.3, darkness: 0.0 });
-  const bloom = new PP.BloomEffect({ luminanceThreshold: 1.05, luminanceSmoothing: 0.25, intensity: 1.1, mipmapBlur: true, radius: 0.7, resolutionScale: cfg.bloomScale });
+  const bloom = new PP.BloomEffect({ luminanceThreshold: 1.05, luminanceSmoothing: 0.25, intensity: ink ? LOOK.preset.bloom : 1.1, mipmapBlur: true, radius: ink ? 0.78 : 0.7, resolutionScale: cfg.bloomScale });
   const grade = new PP.BrightnessContrastEffect({ brightness: 0.02, contrast: 0.08 });
   const sat = new PP.HueSaturationEffect({ saturation: 0.08 });
-  const tone = new PP.ToneMappingEffect({ mode: PP.ToneMappingMode.ACES_FILMIC });
-  const effects = [bloom, tone, grade, sat, vig];
-  if (cfg.fxaa) effects.push(new PP.FXAAEffect()); // on the tone-mapped image
+  const tone = new PP.ToneMappingEffect({ mode: ink ? PP.ToneMappingMode.NEUTRAL : PP.ToneMappingMode.ACES_FILMIC });
+  const inkGrade = ink ? makeInkGrade(PP, renderer) : null;
+  if (inkGrade) inkGrade.preset(LOOK.preset);
+  const effects = ink ? [bloom, tone, inkGrade.effect, vig] : [bloom, tone, grade, sat, vig];
+  if (cfg.fxaa && !ink) effects.push(new PP.FXAAEffect()); // on the tone-mapped image
   composer.addPass(new PP.EffectPass(camera, ...effects));
+  // the ink look draws edges in its shaders too (shade, kit, panels), which MSAA cannot reach: smooth the finished frame
+  if (ink) composer.addPass(new PP.EffectPass(camera, new PP.FXAAEffect()));
   const vp = new THREE.Matrix4(), prevVP = new THREE.Matrix4();
   let primed = false;
   const lastPos = new THREE.Vector3();
   return {
-    tier, composer, bloomScale: cfg.bloomScale, bloomLow: false, hasDof: !!dof, cinema: false, // hasDof, cinema: read by the tests
+    tier, composer, ink: inkGrade, bloomScale: cfg.bloomScale, bloomLow: false, hasDof: !!dof, cinema: false, // hasDof, cinema: read by the tests
 
     // the governor's first, cheapest step
     setBloomScale(k) { bloom.resolution.scale = k; this.bloomLow = true; composer.setSize(renderer.domElement.width / renderer.getPixelRatio(), renderer.domElement.height / renderer.getPixelRatio(), false); },
@@ -96,7 +104,8 @@ export function makePost(renderer, scene, camera, tier) {
       }
       composer.render(dt);
     },
-    setSize(w, h) { composer.setSize(w, h, false); },
-    dispose() { composer.dispose(); renderer.toneMapping = THREE.ACESFilmicToneMapping; },
+    setPreset(p) { if (inkGrade) { inkGrade.preset(p); bloom.intensity = p.bloom; } },
+    setSize(w, h) { composer.setSize(w, h, false); if (inkGrade) inkGrade.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); },
+    dispose() { composer.dispose(); if (inkGrade) inkGrade.dispose(); renderer.toneMapping = plainTone(); },
   };
 }

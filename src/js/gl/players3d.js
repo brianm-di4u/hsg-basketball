@@ -5,6 +5,8 @@
 import { COURT } from '../court.js';
 import { mix, makePose, blendPose, MASKS } from './anim-mixer.js';
 import { solveLegs, reachArm } from './ik.js';
+import { inkOn, rimColor } from './look.js';
+import { inkShader, inkify, inkHullMaterial } from './ink-material.js';
 
 const TAU = Math.PI * 2;
 const MODEL_H = 1.86; // rest height of the Blender bodies, metres
@@ -198,6 +200,21 @@ function kitMaterial() {
   };
   mat.userData.u = u;
   const hq = P3.hq, V = hq ? KIT3_VERT : KIT_VERT;
+  if (inkOn()) {
+    // the ink look: the same painted kit under the cartoon light, the team's colour on the rim, no dots on the face
+    u.uRim = { value: new THREE.Color() }; u.uRimK = { value: 1 };
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = V[0] + '\n' + sh.vertexShader.replace('#include <begin_vertex>', V[1]);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        kitCut = false; diffuseColor.rgb = kitColor(vRest); if (kitCut) discard;
+        float inkSkin = 1.0 - smoothstep(0.004, 0.02, distance(diffuseColor.rgb, uSkin));
+        float inkFace = smoothstep(${hq ? 'uHead.y - 0.13, uHead.y - 0.1' : '1.58, 1.62'}, vRest.y);`);
+      inkShader(sh, { pars: 'uniform vec3 uRim; uniform float uRimK;\n' + (hq ? KIT3_FRAG : KIT_FRAG), gloss: '(1.0 - kitRough)', skin: 'inkSkin', dots: '(1.0 - inkFace)', rim: 'uRim', rimK: 'uRimK' });
+    };
+    mat.customProgramCacheKey = () => (hq ? 'kit3ink' : 'kit2ink');
+    return mat;
+  }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = V[0] + '\n' + sh.vertexShader.replace('#include <begin_vertex>', V[1]);
@@ -233,7 +250,8 @@ const colLook = (c, hex, w = 0) => { new THREE.Color(hex).getRGB(_srgb, THREE.SR
 const SKIN3 = { '#F1C9A5': '#E9C3A6', '#E0AC86': '#C99B7E', '#C68863': '#9E6E54', '#A86B45': '#7A513C', '#7D4A2A': '#5A3A2B', '#5A3420': '#432A1F' };
 function setKit(pm, kit, look) {
   const u = pm.mat.userData.u;
-  if (pm.hq) colLook(u.uSkin.value, SKIN3[String(look.skin).toUpperCase()] || look.skin, 0); else colLook(u.uSkin.value, look.skin, 0.3); colLook(u.uHair.value, look.hairC, 0.5);
+  if (inkOn()) { colLook(u.uSkin.value, look.skin, 0); rimColor(kit, u.uRim.value).multiplyScalar(1.25); u.uRimK.value = kit.ref ? 0.35 : 1; }
+  else if (pm.hq) colLook(u.uSkin.value, SKIN3[String(look.skin).toUpperCase()] || look.skin, 0); else colLook(u.uSkin.value, look.skin, 0.3); colLook(u.uHair.value, look.hairC, 0.5);
   col(u.uJersey.value, kit.jersey); col(u.uShorts.value, kit.shorts); col(u.uTrim.value, kit.trim);
   col(u.uStripe.value, kit.light ? kit.trim : kit.band || kit.trim);
   col(u.uSock.value, kit.light ? '#F4F1EA' : '#F4F1EA');
@@ -360,15 +378,27 @@ export function makePlayer(build) {
       fingers.push({ b, rest: b.quaternion.clone(), model, inv: model.clone().invert(), axis, thumb: f === 'thumb', k, side });
     }
   }
+  // the ink look's outline: a second skin on the same bones, cut by the same kit shader where the body shows through
+  let hull = null;
+  if (inkOn()) {
+    const V = P3.hq ? KIT3_VERT : KIT_VERT;
+    hull = new THREE.SkinnedMesh(mesh.geometry, inkHullMaterial({ vert: V, frag: P3.hq ? KIT3_FRAG : KIT_FRAG, uniforms: mat.userData.u, key: P3.hq ? 'kit3' : 'kit2' }));
+    hull.bind(mesh.skeleton, mesh.bindMatrix); hull.bindMode = mesh.bindMode; hull.frustumCulled = false;
+    hull.position.copy(mesh.position); hull.quaternion.copy(mesh.quaternion); hull.scale.copy(mesh.scale);
+    mesh.parent.add(hull);
+  }
   const hairMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+  if (inkOn()) inkify(hairMat, { gloss: '0.35', dots: '0.6', rim: 'uInkEnvRim', rimK: '0.9' });
   const numMatF = new THREE.MeshStandardMaterial({ transparent: true, premultipliedAlpha: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+  if (inkOn()) inkify(numMatF, { gloss: '0.1', dots: '1.0', premul: true, key: 'num' });
   const numMatB = numMatF.clone();
+  if (inkOn()) inkify(numMatB, { gloss: '0.1', dots: '1.0', premul: true, key: 'num' });
   const plane = new THREE.PlaneGeometry(0.25, 0.25);
   const meta = P3.hq ? P3.meta[build] : null;
   const front = new THREE.Mesh(plane, numMatF); front.position.set(...(meta ? meta.numFront : [0, 1.32, 0.15]));
   const back = new THREE.Mesh(plane, numMatB); back.position.set(...(meta ? meta.numBack : [0, 1.35, -0.136])); back.rotation.y = Math.PI;
   attach(rig, 'chest', front); attach(rig, 'chest', back);
-  const pm = { root, rig, mesh, mat, bones, build, hq: P3.hq, meta, hair: null, hairMat, front, back, numMatF, numMatB, key: '', st: null,
+  const pm = { root, rig, mesh, hull, mat, bones, build, hq: P3.hq, meta, hair: null, hairMat, front, back, numMatF, numMatB, key: '', st: null,
     hipRest: hb.position.clone(), hipUp, socket, fingers, proc: makePose(), ankH: mPos('foot_L').y };
   return pm;
 }
@@ -390,6 +420,7 @@ export function dressPlayer(pm, r, kit) {
     // the styles are modelled for the lite head (centre 1.73 m, radius 0.1): move and scale them onto an HQ head
     if (pm.meta) { const c = pm.meta.headCenter, k = 1.06; hm.position.set(c[0], c[1] - 1.73 * k, c[2] - 0.01); hm.scale.setScalar(k); }
     pm.hair.add(hm);
+    if (inkOn()) { const hh = new THREE.Mesh(hg, P3.hairHull || (P3.hairHull = inkHullMaterial({ key: 'hair' }))); hh.position.copy(hm.position); hh.scale.copy(hm.scale); pm.hair.add(hh); }
   }
   attach(pm.rig, 'head', pm.hair);
   pm.front.visible = pm.back.visible = !kit.ref;

@@ -11,6 +11,8 @@ import { boxProject } from './probe3d.js';
 import { netGeometry, makeNetSim } from './net3d.js';
 import { GLOW } from './post.js';
 import { addShell } from './venue-hq.js';
+import { LOOK, inkOn } from './look.js';
+import { inkify, INK_BRUSH } from './ink-material.js';
 // emitters are brighter than white so the bloom pass picks them out (and only them)
 const glow = (k = 1) => new THREE.Color(GLOW * k, GLOW * k, GLOW * k);
 
@@ -166,7 +168,8 @@ function makeFloor(home, arena, opts) {
           if (uLM > 0.0) diffuseColor.rgb *= texture2D(tLM, vLMUv).rgb * uLM; // the baked light replaces the painted pools
           else diffuseColor.rgb *= 0.56 + 0.34 * pool + 0.12 * min(lamps, 1.0) * pool + 0.08 * keys; }`);
   };
-  mat.customProgramCacheKey = () => 'floor3';
+  if (inkOn()) inkFloor(mat);
+  mat.customProgramCacheKey = () => (inkOn() ? 'floor3ink' : 'floor3');
   if (opts.probe) boxProject(mat, opts.room, opts.probe);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -174,6 +177,38 @@ function makeFloor(home, arena, opts) {
   const sur = new THREE.Mesh(new THREE.PlaneGeometry(400, 300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: arena ? C('#262A3A') : C('#B89A7A'), roughness: 0.85, emissive: arena ? C('#1A1E2C') : C('#7A6046') })); // with a little bounce where the stands shade it
   sur.position.y = -0.03; sur.receiveShadow = true;
   return { mesh, sur, mat };
+}
+
+// The ink look's floor: brushed boards, player shadows cut to a crisp coloured edge, and in Full Steam the
+// painted lines glow in the team's colour with a pulse running down the court.
+function inkFloor(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    Object.assign(sh.uniforms, LOOK.u);
+    const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap\[ i \][^;]*?\) : 1\.0;/, (s) => `inkHard( ${s.slice(0, -' : 1.0;'.length)} ) : 1.0;`);
+    sh.uniforms.uFloorGain = { value: LOOK.preset.floorGain };
+    sh.fragmentShader = `uniform float uFloorGain; float inkShadow = 1.0; uniform float uInkTime, uInkSteam; uniform vec3 uInkSteamC, uInkShade;
+      float inkHard(float s) {
+        float w = max(fwidth(s), 0.16), k = smoothstep(0.42 - w, 0.42 + w, s);
+        inkShadow = min(inkShadow, k); return k;
+      }
+      ${INK_BRUSH}` + sh.fragmentShader
+      .replace('diffuseColor.rgb = mix(wd, mk.rgb, mk.a);', `wd = inkBrush(wd, vec3(vWoodUv.x * 4.6, 0.0, vWoodUv.y * 9.2), 0.2) * uFloorGain;
+        vec2 inkQ = vWoodUv * 4.6;
+        diffuseColor.rgb = mix(wd, mk.rgb, mk.a);
+        { // painted light: three warm pools down the court with a soft brushed edge, cooler boards between and beyond
+          vec3 px = (inkQ.x - vec3(-30.0, 0.0, 30.0)) / 15.0; float pz = inkQ.y / 20.0;
+          float pool = max(exp(-px.x * px.x - pz * pz), max(exp(-px.y * px.y - pz * pz), exp(-px.z * px.z - pz * pz)));
+          pool = smoothstep(0.3, 0.52, pool + (inkNoise(vec3(inkQ.x * 0.3, 3.0, inkQ.y * 0.8)) - 0.5) * 0.16);
+          diffuseColor.rgb *= mix(vec3(0.74, 0.66, 0.8), vec3(1.1, 1.07, 1.0), pool); }
+        float inkLine = mk.a * smoothstep(0.62, 0.86, min(mk.r, min(mk.g, mk.b)));`)
+      .replace('#include <lights_fragment_begin>', lights)
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix(uInkShade * 0.95, vec3(1.0), inkShadow) * mix(vec3(1.0), vec3(0.34, 0.31, 0.6), uInkSteam);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float run = vWoodUv.x * 4.6 * 0.055 - uInkTime * 0.9, pulse = pow(0.5 + 0.5 * sin(run * 6.28318), 6.0);
+          totalEmissiveRadiance += uInkSteamC * inkLine * uInkSteam * (2.2 + 4.0 * pulse); }`);
+  };
 }
 
 // ---------------------------------------------------------------- hoops
@@ -728,5 +763,10 @@ export function buildVenue(v, opts) {
   // sweep). The broadcast camera sits where these stands would be, so they are shown only for those cameras.
   const near = nearSide(arena, home, away, atlas, palette, rng);
   near.g.visible = false; g.add(near.g);
+  if (inkOn()) {
+    // everything still on a plain material takes the cartoon light (the floor, the glass and the emitters keep theirs)
+    const done = new Set();
+    g.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !done.has(m)) { done.add(m); inkify(m, { gloss: m.metalness > 0.2 ? '0.55' : '0.2', rim: 'uInkEnvRim', rimK: '0.0' }); } });
+  }
   return { g, floor, hoops, crowd, near, sbCanvas, sbTex, ribbon, arena, room, hq: !!shell, sbLast: '', seats, bench, palette };
 }

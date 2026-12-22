@@ -12,7 +12,9 @@ import { makeVents } from './vents3d.js';
 import { HQ } from './hq.js';
 import { fmtClock } from '../util.js';
 import { CORE } from './build-info.js';
-import { makePost } from './post.js';
+import { makePost, plainTone } from './post.js';
+import { LOOK, INK, inkOn, readStyle, initLook, usePreset, presetFor, tickLook, rimColor } from './look.js';
+import { inkify } from './ink-material.js';
 import { A as ANIM, loadAnims } from './anim-mixer.js';
 import { IK } from './ik.js';
 import { initCrowd3d, crowd3dReady, buildCrowd3d, C3 } from './crowd3d.js';
@@ -64,6 +66,7 @@ export async function load3d(stage, tier) {
   G3.state = 'loading'; G3.tier = tier;
   try {
     if (!globalThis.THREE) await script(CORE.three);
+    readStyle(location.search); initLook();
     const A = globalThis.HOOPS_ASSETS || {};
     if (!A.players) await script(CORE.players);
     if (!A.tex) await script(CORE.tex);
@@ -94,7 +97,7 @@ function init(stage) {
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G3.state = 'lost'; G3.err = 'WebGL context lost'; cv.style.visibility = 'hidden'; if (G3.onLost) G3.onLost(); });
   cv.addEventListener('webglcontextrestored', () => { if (G3.state === 'lost' && G3.onRestored) G3.onRestored(); });
   r.outputColorSpace = THREE.SRGBColorSpace;
-  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.97;
+  r.toneMapping = plainTone(); r.toneMappingExposure = inkOn() ? LOOK.preset.exposure : 0.97;
   r.shadowMap.enabled = G3.tier === 'high';
   r.shadowMap.autoUpdate = false; // updated once per frame before the main pass, never for the reflection
   r.shadowMap.type = THREE.PCFShadowMap;
@@ -123,6 +126,7 @@ function init(stage) {
   // a dark outline shell (inverted hull) keeps the ball readable against the floor and the crowd
   const hull = new THREE.Mesh(new THREE.SphereGeometry(0.4, 20, 14), new THREE.MeshBasicMaterial({ color: 0x120a06, side: THREE.BackSide }));
   hull.scale.setScalar(1.14); G3.ball.add(hull);
+  if (inkOn()) { inkify(G3.ball.material, { gloss: '0.4', dots: '0.8', rim: 'vec3(1.0, 0.8, 0.5)', rimK: '0.55', key: 'ball' }); hull.material.color.set(INK); }
   // soft contact shadows under players and the ball (one instanced draw)
   const sc = document.createElement('canvas'); sc.width = sc.height = 64;
   const sg = sc.getContext('2d'), gr = sg.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -205,6 +209,17 @@ export function clampCam3(x) {
   return lo > hi ? HL : Math.min(hi, Math.max(lo, x));
 }
 function placeCamera(dt, scene) {
+  frameCamera(dt, scene);
+  const h = G3.hitFx, star = h && !scene.reduced && !G3.camOverride && h.t < PANEL_S ? G3.players.get(h.idx) : null;
+  if (!star || G3.noFlash) return;
+  // the impact panel cuts in low and close on the player, from the side the game camera is on
+  const cam = G3.camera, a = star.root.position, b = G3.ball.position, near = Math.hypot(b.x - a.x, b.z - a.z) < 7;
+  const cx = near ? a.x * 0.6 + b.x * 0.4 : a.x, cz = near ? a.z * 0.6 + b.z * 0.4 : a.z, cy = Math.max(3.4, near ? a.y * 0.5 + 1.6 + b.y * 0.45 : a.y + 3.4);
+  const dx = cam.position.x - cx, dz = cam.position.z - cz, L = Math.hypot(dx, dz) || 1, D = G3.H > G3.W ? 20 : 15;
+  if (cam.fov !== 40) { cam.fov = 40; cam.updateProjectionMatrix(); }
+  cam.up.set(0, 1, 0); cam.position.set(cx + dx / L * D, Math.max(1.6, cy - 3.2), cz + dz / L * D); cam.lookAt(cx, cy, cz); cam.updateMatrixWorld();
+}
+function frameCamera(dt, scene) {
   const cam = G3.camera, f = frame(G3.W, G3.H);
   const o = G3.camOverride;
   if (o) {
@@ -296,11 +311,14 @@ function ensureVenue(v, canSwap) {
   if (G3.venue && shell && G3.venueKey === venueKey(v, false) && !canSwap) return;
   if (G3.venue) { G3.scene.remove(G3.venue.g); disposeTree(G3.venue.g); }
   G3.venueKey = k;
+  if (inkOn()) { usePreset(presetFor(v)); G3.renderer.toneMappingExposure = LOOK.preset.exposure; if (G3.post) G3.post.setPreset(LOOK.preset); }
   G3.venue = buildVenue(v, { images: G3.images, floorPx: G3.tier === 'high' ? 18 : 13, probe: G3.probe.pos, shell });
   G3.scene.add(G3.venue.g);
   const arena = v.kind === 'arena';
   G3.hemi.intensity = arena ? 0.5 : 0.8;
   G3.sun.intensity = arena ? 1.1 : 1.0;
+  if (inkOn()) { const p = LOOK.preset; G3.hemi.intensity = p.hemi; G3.sun.intensity = p.sun; }
+  G3.baseHemi = G3.hemi.intensity; G3.baseSun = G3.sun.intensity;
   G3.scene.background = new THREE.Color(arena ? 0x1c2134 : 0x1b1714);
   G3.scene.fog = arena ? new THREE.Fog(0x161b2b, 130, 300) : null;
   captureProbe();
@@ -308,7 +326,7 @@ function ensureVenue(v, canSwap) {
 // the room's own light for players, the ball and the floor's clear coat; people and effects stay out of it
 function attachCrowd3d(v, players) {
   const V = G3.venue, girls = !!(v && v.home && v.home.roster && String(v.home.roster[0] && v.home.roster[0].id).includes('girls'));
-  const o = { tier: G3.tier, palette: V.palette, girls, dim: V.arena ? 0.58 : 0.62 };
+  const o = { tier: G3.tier, palette: V.palette, girls, dim: inkOn() ? LOOK.preset.crowdDim : V.arena ? 0.58 : 0.62 };
   // the benches wear the kits their teams play in tonight (home whites included)
   const kits = {};
   for (const it of players || []) if (it.kit && kits[it.pl.t] == null) kits[it.pl.t] = it.kit;
@@ -419,7 +437,7 @@ export function draw3d(scene, fx) {
     ctx.dribbling = hasBall && !ctx.holdBall && !/shoot|layup|pass/.test(pl.act) && ball.y <= ctx.ballTop * 1.02;
     const hp = updatePlayer(pm, ctx);
     if (hasBall) { handPos = hp.clone(); handScale = pm.root.scale.x; }
-    if (pl.act === 'layup' && pl.stype === 'dunk') G3.dunkHand = { p: hp.clone(), at: G3.time };
+    if (pl.act === 'layup' && pl.stype === 'dunk') G3.dunkHand = { p: hp.clone(), at: G3.time, idx };
     if (it.user) { G3.userRing.visible = true; G3.userRing.position.x = pl.x - HL; G3.userRing.position.z = pl.z - HW; }
   }
   if (!(scene.players || []).some((it) => it.user)) G3.userRing.visible = false;
@@ -502,9 +520,9 @@ export function draw3d(scene, fx) {
   // (a close camera would see the ribbon end-on, as a pale disc around the ball)
   if (inShot && G3.camera.position.distanceTo(B.position) > 22) G3.trailFx.update(B.position, G3.camera, scene.perfect ? 0xffc23a : 0xfff0d8, 0.5);
   else G3.trailFx.clear();
-  G3.vents.update(G3.time, G3.camera, G3.renderer, G3.tier, !!scene.noVents, scene.steam || 0);
+  G3.vents.update(G3.time, G3.camera, G3.renderer, G3.tier, !!scene.noVents, Math.max(scene.steam || 0, LOOK.steam));
   // the ball's dark outline keeps about 1.5 px on screen at any distance
-  if (ball && B.visible) { const q = project(B.position.x + HL, B.position.z + HW, B.position.y); const rpx = Math.max(1, q.s * 0.4 * B.scale.x); B.children[0].scale.setScalar(1 + 1.6 / rpx); }
+  if (ball && B.visible) { const q = project(B.position.x + HL, B.position.z + HW, B.position.y); const rpx = Math.max(1, q.s * 0.4 * B.scale.x); B.children[0].scale.setScalar(1 + (inkOn() ? 2.6 : 1.6) / rpx); }
   // hoops: cloth net, rim flash and board shake on a make, rim shake on iron, shot clocks
   const V3 = G3.venue;
   // looking down the court, the near hoop stands between the camera and the play: ghost it
@@ -559,9 +577,11 @@ export function draw3d(scene, fx) {
   if (V3.near && V3.near.g.visible) { const nu = V3.near.crowd.material.uniforms; nu.uTime.value = cu.uTime.value; nu.uCheer.value = cu.uCheer.value; nu.uCheerTeam.value = cu.uCheerTeam.value; nu.uRight.value.copy(cu.uRight.value); }
   // shadow camera follows the action
   // overhead key, slightly behind the court, so its glint on the floor falls outside the broadcast view
-  G3.sun.position.set(G3.camX - HL - 4, 90, -18); G3.sun.target.position.set(G3.camX - HL, 0, 0); G3.sun.target.updateMatrixWorld();
+  // (the ink look's key comes from the near left, where its characters are lit from: a clear shadow falls away to the right)
+  if (inkOn()) G3.sun.position.set(G3.camX - HL - 40, 80, 26); else G3.sun.position.set(G3.camX - HL - 4, 90, -18); G3.sun.target.position.set(G3.camX - HL, 0, 0); G3.sun.target.updateMatrixWorld();
   // render: reflection pass, then the frame
   const r = G3.renderer;
+  if (inkOn()) inkFrame(scene, dt);
   G3.scene.environment = G3.flags.env ? G3.envTex : null;
   G3.sun.visible = G3.flags.sun;
   r.info.reset();
@@ -573,11 +593,46 @@ export function draw3d(scene, fx) {
     if (cinema) G3.post.setCinema(true, (G3._focus || (G3._focus = new THREE.Vector3())).set(co.focus[0] - HL, 4.5, co.focus[1] - HW)); else G3.post.setCinema(false);
     G3.post.render(dt);
   } else r.render(G3.scene, G3.camera);
+  uncut();
   const t3 = performance.now();
   const pf = G3.prof || (G3.prof = { n: 0, js: 0, refl: 0, main: 0 });
   pf.n++; pf.js += t1 - t0; pf.refl += t2 - t1; pf.main += t3 - t2;
   govern(t3 - t0, scene.dt);
 }
+// ---------------------------------------------------------------- the ink look's moments (display only)
+// A dunk or a block: hit(i, k) names the player; the next frames show the comic panel, then focus lines.
+const PANEL_S = 0.12, LINES_S = 0.45;
+export function hit(idx, k = 1) { if (inkOn() && G3.state === 'ready') G3.hitFx = { idx, k, t: -1, seed: (G3.frames * 0.137) % 1 }; }
+export const lastDunker = () => (G3.dunkHand && G3.time - G3.dunkHand.at < 0.6 ? G3.dunkHand.idx : -1);
+function inkFrame(scene, dt) {
+  const buf = G3.renderer.getDrawingBufferSize(G3._buf || (G3._buf = new THREE.Vector2()));
+  // Full Steam: the house lights ease down and back up (at once when motion is reduced)
+  const goal = G3.flags.steam ?? (G3.steamGoal || 0);
+  LOOK.steam = scene.reduced ? goal : LOOK.steam + (goal - LOOK.steam) * Math.min(1, dt * 5);
+  if (Math.abs(goal - LOOK.steam) < 0.004) LOOK.steam = goal;
+  const lead = (scene.players || []).find((it) => it.pl.t === (G3.steamTeam || 0));
+  if (lead && LOOK.steam > 0) rimColor(lead.kit, LOOK.u.uInkSteamC.value);
+  G3.hemi.intensity = G3.baseHemi * (1 - 0.86 * LOOK.steam); G3.sun.intensity = G3.baseSun * (1 - 0.8 * LOOK.steam);
+  tickLook(G3.time, G3.camera, buf.x, buf.y, G3.tier);
+  const post = G3.post && G3.post.ink;
+  if (!post) return;
+  const h = G3.hitFx, o = { steam: LOOK.steam, steamC: LOOK.u.uInkSteamC.value };
+  if (h && !scene.reduced) {
+    if (h.t < 0 || G3.flags.holdHit) h.t = 0; else h.t += dt;
+    const pm = G3.players.get(h.idx), it = (scene.players || []).find((q) => (q.pl.idx ?? 0) === h.idx);
+    if (pm && it && pm.root.visible) {
+      const b = G3.ball.position, q = project(b.x + HL, b.z + HW, b.y);
+      o.centre = [q.X / G3.W, 1 - q.Y / G3.H]; o.seed = h.seed + Math.floor(h.t * 24) * 0.21;
+      o.panel = h.t < PANEL_S && !G3.noFlash; o.lines = h.t < LINES_S ? h.k * (1 - h.t / LINES_S) : 0;
+      h.panel = o.panel; h.lines = o.lines;
+      if (o.panel) { o.panelC = rimColor(it.kit, G3._pc || (G3._pc = new THREE.Color())); post.drawStar([pm.root, G3.ball], G3.camera);
+        for (const c of G3.scene.children) if (c !== pm.root && c !== G3.ball && !c.isLight && c.visible) { c.visible = false; (G3.cut || (G3.cut = [])).push(c); } } // only the star is drawn; uncut() puts the room back
+    }
+    if (h.t > LINES_S) G3.hitFx = null;
+  } else G3.hitFx = null;
+  post.frame(o);
+}
+function uncut() { if (G3.cut) { for (const c of G3.cut) c.visible = true; G3.cut = null; } }
 function ctx0(m) { return m && (m.phase === 'inbound' || m.phase === 'ft' || m.phase === 'dead'); }
 function drawShotClock3(dg, txt) {
   if (dg.last === txt) return; dg.last = txt;
@@ -628,7 +683,8 @@ export function animCtl(o) {
 export function info3d() {
   if (G3.state !== 'ready') return { state: G3.state, err: G3.err };
   const i = G3.renderer.info;
-  return { state: G3.state, tier: G3.tier, prof: G3.prof ? { ...G3.prof } : null, calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, texs: i.memory.textures, venue: G3.venueKey, frames: G3.frames,
+  const look = { style: LOOK.style, steam: +LOOK.steam.toFixed(3), hit: G3.hitFx ? { idx: G3.hitFx.idx, panel: !!G3.hitFx.panel, lines: +(G3.hitFx.lines || 0).toFixed(2) } : null };
+  return { state: G3.state, look, tier: G3.tier, prof: G3.prof ? { ...G3.prof } : null, calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, texs: i.memory.textures, venue: G3.venueKey, frames: G3.frames,
     hqVenue: !!(G3.venue && G3.venue.hq), hqPlayers: !!G3.hqPlayers, gov: GOV.steps.slice(), crowd3d: G3.venue && G3.venue.crowd3d ? G3.venue.crowd3d.count : 0,
     anim: { mode: ANIM.clips ? ANIM.mode : 'proc', clips: ANIM.clips ? Object.keys(ANIM.clips).length : 0, msPer: ANIM.stats.players ? +(ANIM.stats.ms / ANIM.stats.players).toFixed(4) : 0, footResidCm: +(IK.maxResid * 100).toFixed(2), slips: IK.slips, locked: IK.locked, worst: IK.worst, seen: [...ANIM.seen], ballErrCm: +((G3.ballErr || 0) * 100).toFixed(2), frames: ANIM.stats.frames || 0 },
     post: G3.post ? { dof: G3.post.hasDof, cinema: G3.post.cinema } : null,

@@ -13,7 +13,7 @@ import { HQ } from './hq.js';
 import { fmtClock } from '../util.js';
 import { CORE } from './build-info.js';
 import { makePost, plainTone } from './post.js';
-import { LOOK, INK, inkOn, readStyle, initLook, usePreset, presetFor, tickLook, rimColor } from './look.js';
+import { LOOK, INK, inkOn, readStyle, initLook, usePreset, presetFor, tickLook, rimColor, warmDusk } from './look.js';
 import { inkify } from './ink-material.js';
 import { makeImpact, makeMarks, MOMENTS } from './impact3d.js';
 import { A as ANIM, loadAnims } from './anim-mixer.js';
@@ -127,7 +127,7 @@ function init(stage) {
   // a dark outline shell (inverted hull) keeps the ball readable against the floor and the crowd
   const hull = new THREE.Mesh(new THREE.SphereGeometry(0.4, 20, 14), new THREE.MeshBasicMaterial({ color: 0x120a06, side: THREE.BackSide }));
   hull.scale.setScalar(1.14); G3.ball.add(hull);
-  if (inkOn()) { inkify(G3.ball.material, { gloss: '0.4', dots: '0.8', rim: 'vec3(1.0, 0.8, 0.5)', rimK: '0.55', key: 'ball' }); hull.material.color.set(INK);
+  if (inkOn()) { inkify(G3.ball.material, { gloss: '0.6', dots: '0.8', rim: 'vec3(1.0, 0.8, 0.5)', rimK: '0.55', key: 'ball' }); hull.material.color.set(INK);
     // on a phone the outline is wider than the ball's own gap to the floor: drawn just as much nearer as it is wide, it is never cut off by
     // the boards and never eats into the ball
     G3.ballNear = { value: 0 };
@@ -246,12 +246,12 @@ function frameCamera(dt, scene) {
   const edgeV = 24 - 11 * (G3.rimZoom || 0);
   // phones, on defence: the basket under attack is the one behind you, so the frame slides back until it stands above the pad
   const back = vert && inkOn() && scene.defend ? 1 : 0; G3.backV = G3.snap || scene.reduced ? back : (G3.backV || 0) + (back - (G3.backV || 0)) * Math.min(1, dt * 2.6);
-  const nearV = edgeV - 6 * G3.backV, lo = vert > 0 ? nearV : edgeV, hi = COURT.L - (vert < 0 ? nearV : edgeV);
+  const nearV = edgeV - 6 * G3.backV, farV = edgeV - (inkOn() && G3.H > G3.W ? 6 * (1 - (G3.rimZoom || 0)) : 0), lo = vert > 0 ? nearV : farV, hi = COURT.L - (vert < 0 ? nearV : farV); // (ink, upright: closer in under the basket you attack, so a drive is not half a screen of bare floor)
   let goal = vert ? Math.max(lo, Math.min(hi, scene.camX ?? HL)) : clampCam3(scene.camX ?? HL);
   // a horizontal dead zone: small moves of the play leave the camera still, so the frame stops swimming
   if (!vert && !G3.snap) { const dz = f.span * 0.06, c = G3.camGoal ?? goal; goal = goal > c + dz ? goal - dz : goal < c - dz ? goal + dz : c; }
   G3.camGoal = goal;
-  const zGoal = (scene.camZ ?? HW) - HW;
+  const zGoal = (scene.camZ ?? HW) - HW, cut = G3.snap || scene.reduced;
   if (G3.snap || scene.reduced) { G3.camX = goal; G3.camZ = zGoal; G3.nearZ = scene.nearZ; G3.snap = false; }
   else {
     // if the ball is near either edge of the frame, catch up quickly instead of easing
@@ -266,8 +266,14 @@ function frameCamera(dt, scene) {
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
     const near = inkOn() && portrait, zoom = G3.rimZoom || 0, yaw = near ? 0.85 * zoom : 0;
     const pitch = (portrait ? 32 - (near ? 13 * zoom : 0) : 26) * Math.PI / 180, hf = 2 * Math.atan(Math.tan((fov * Math.PI / 180) / 2) * (G3.W / G3.H));
-    const D = (near ? 13 + 1.5 * (G3.backV || 0) : portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (near ? 0.42 : 0.3) * zoom);
-    const tx = G3.camX - HL + vert * ((portrait ? 3 : 4) - 5 * (G3.backV || 0)), tz = G3.camZ * (portrait ? 0.85 - 0.35 * (G3.backV || 0) : 0.5); // (on defence it also swings less to the side, so the basket stays in frame)
+    const D = (near ? 12.3 + 2.2 * (G3.backV || 0) : portrait ? 14.5 : 22) / Math.tan(hf / 2) * (1 - (near ? 0.42 : 0.3) * zoom);
+    const tx = G3.camX - HL + vert * ((portrait ? 3 : 4) - 5 * (G3.backV || 0)); let tz = G3.camZ * (portrait ? 0.85 - 0.35 * (G3.backV || 0) : 0.5); // (on defence it also swings less to the side, so the basket stays in frame)
+    if (near) { // the ball and the player you control never leave the sides of the narrow picture (the ball wins if both cannot fit)
+      const px0 = Math.max(-CAM_WALL, Math.min(CAM_WALL, tx - vert * Math.cos(pitch) * D)); let s = 0;
+      const fit = (q, m) => { if (!q || q.x == null) return; const d = (q.x - HL - px0) * vert * Math.cos(pitch) + Math.sin(pitch) ** 2 * D, half = d * Math.tan(hf / 2) * m - 1, dz = q.z - HW - tz - s; if (d > 6 && Math.abs(dz) > half) s += dz - Math.sign(dz) * half; };
+      if (!scene.rimPlay) { fit(scene.you, 0.8); fit(scene.ballAt, 0.88); }
+      G3.keepZ = cut ? s : (G3.keepZ || 0) + (s - (G3.keepZ || 0)) * Math.min(1, dt * 5); tz += G3.keepZ * (1 - zoom);
+    }
     const sh = scene.shake ? (Math.random() - 0.5) * scene.shake * 0.5 : 0;
     let px = tx - vert * Math.cos(pitch) * D * Math.cos(yaw);
     if (inkOn() && Math.abs(px) > CAM_WALL) { // never back through the end wall: stop short of it and open the lens to keep the court's width
@@ -413,17 +419,17 @@ function keepApart(list, dt) {
     const a = list[i].pl, b = list[j].pl, ha = hold(list[i]), hb = hold(list[j]), hs = ha + hb; if (!hs) continue;
     let dx = b.x + want[j][0] - a.x - want[i][0], dz = b.z + want[j][1] - a.z - want[i][1]; const d = Math.hypot(dx, dz); if (d > 7) continue;
     const go = (ux, uz, p) => { want[i][0] -= ux * p * ha / hs; want[i][1] -= uz * p * ha / hs; want[j][0] += ux * p * hb / hs; want[j][1] += uz * p * hb / hs; };
-    if (d < 2.9) { if (d < 0.05) { dx = 1; dz = 0; } else { dx /= d; dz /= d; } go(dx, dz, 2.9 - d); dx *= 2.9; dz *= 2.9; }
+    if (d < 3.3) { if (d < 0.05) { dx = 1; dz = 0; } else { dx /= d; dz /= d; } go(dx, dz, 3.3 - d); dx *= 3.3; dz *= 3.3; }
     // one behind the other for the camera: step them apart across the picture. The side is kept until they have clearly
     // crossed, and two who are only running past each other are left alone
     const lat = dx * rx + dz * rz, dep = Math.abs(dx * rz - dz * rx), key = Math.min(a.idx, b.idx) * 32 + Math.max(a.idx, b.idx), flip = a.idx < b.idx ? 1 : -1;
     let s = side.get(key); if (s == null || G3.snap || Math.abs(lat) > 0.8) { s = (lat < 0 ? -1 : 1) * flip; side.set(key, s); } s *= flip;
-    const gap = 2.1 - s * lat, pace = Math.hypot((a.vx || 0) - (b.vx || 0), (a.vz || 0) - (b.vz || 0));
+    const gap = 2.5 - s * lat, pace = Math.hypot((a.vx || 0) - (b.vx || 0), (a.vz || 0) - (b.vz || 0));
     if (gap > 0) go(rx * s, rz * s, gap * Math.min(1, Math.max(0, 1.2 - dep / 7)) * Math.max(0, 1 - Math.max(0, pace - 5) / 8) * 0.9);
   }
   const e = G3.snap ? 1 : Math.min(1, dt * 6);
   list.forEach((it, i) => {
-    const id = it.pl.idx ?? 0, c = off.get(id) || [0, 0], w = want[i], L = Math.hypot(...w), k = L > 1.5 ? 1.5 / L : 1;
+    const id = it.pl.idx ?? 0, c = off.get(id) || [0, 0], w = want[i], L = Math.hypot(...w), top = it.user || it.pl.hasBall ? 1.2 : 1.6, k = L > top ? top / L : 1;
     c[0] += (w[0] * k - c[0]) * e; c[1] += (w[1] * k - c[1]) * e;
     if (Math.abs(c[0]) + Math.abs(c[1]) < 0.004) c[0] = c[1] = 0;
     off.set(id, c);
@@ -456,7 +462,7 @@ export function draw3d(scene, fx) {
     if (shotX != null && Math.abs(it.pl.x - shotX) > 22) continue; // a shot frames the shooter's neighbourhood
     const q = project(it.pl.x, it.pl.z, 0); if (G3.snap || (q.X > -30 && q.X < G3.W + 30)) nearZ = Math.max(nearZ, it.pl.z);
   }
-  placeCamera(dt, { camX: scene.camX, camZ: scene.camZ, ballX: scene.ball ? scene.ball.x : null, ballZ: scene.ball ? scene.ball.z : null, nearZ: isFinite(nearZ) ? nearZ : null, reduced: scene.reduced, shake: fx.shake, fast: scene.ball && scene.ball.state === 'shot', vertical: scene.vertical, defend: scene.defend, rimPlay: (scene.players || []).some((it) => it.pl.act === 'layup') || !!(scene.ball && scene.ball.state === 'shot' && scene.ball.shot && /layup|dunk/.test(scene.ball.shot.type)) });
+  placeCamera(dt, { you: scene.offscreen, ballAt: scene.ball, camX: scene.camX, camZ: scene.camZ, ballX: scene.ball ? scene.ball.x : null, ballZ: scene.ball ? scene.ball.z : null, nearZ: isFinite(nearZ) ? nearZ : null, reduced: scene.reduced, shake: fx.shake, fast: scene.ball && scene.ball.state === 'shot', vertical: scene.vertical, defend: scene.defend, rimPlay: (scene.players || []).some((it) => it.pl.act === 'layup') || !!(scene.ball && scene.ball.state === 'shot' && scene.ball.shot && /layup|dunk/.test(scene.ball.shot.type)) });
   G3.vertical = scene.vertical || 0;
   const m = scene.m;
   // players
@@ -586,7 +592,7 @@ export function draw3d(scene, fx) {
       G3._rt = G3._rt || new THREE.Vector3();
       const cut = inkOn() ? 0.26 : 0.4;
       if (u < cut) B.position.lerpVectors(G3.dunkHand.p, G3._rt.set(rx, Math.max(10.55, G3.dunkHand.p.y - 0.1), rz), u / cut);
-      else B.position.set(rx, 10.55 + (9.3 - 10.55) * ((u - cut) / (1 - cut)), rz);
+      else B.position.set(rx, 10.55 + ((inkOn() ? 10.2 : 9.3) - 10.55) * ((u - cut) / (1 - cut)), rz); // (ink: pressed into the ring until the panel, which shows it there; it drops after)
       if (inkOn() && u >= cut && G3.slamShot !== sh) { G3.slamShot = sh; if (!scene.reduced) G3.venue.hoops[rx > 0 ? 1 : 0].bend = 1; } // the ring gives as the ball goes through it, not after
     }
     const d = B.position.distanceTo(prev);
@@ -618,7 +624,7 @@ export function draw3d(scene, fx) {
     // looking down the court on a phone the near hoop would sit in front of the play: leave it out
     const fade = !!scene.vertical && side === (scene.vertical > 0 ? 0 : 1) && !G3.camOverride;
     // (its static parts are merged into the venue mesh, so hide its materials rather than its group)
-    if (fade !== h.faded) { h.faded = fade; for (const m of h.fade) m.visible = !fade || (inkOn() && h.core.includes(m)); if (inkOn()) h.core[1].opacity = fade ? 0.4 : 1; } // (ink: its ring, net and board frame stay, or a team on defence has no basket to guard)
+    if (fade !== h.faded) { h.faded = fade; for (const m of h.fade) m.visible = !fade || (inkOn() && h.core.includes(m)); if (inkOn()) h.core[1].opacity = fade ? 0.16 : 1; } // (ink: its ring, net and board frame stay, or a team on defence has no basket to guard)
   }
   for (const side of [0, 1]) {
     const h = V3.hoops[side];
@@ -632,7 +638,7 @@ export function draw3d(scene, fx) {
     h.flash = Math.max(0, h.flash - dt * 6); h.shake = Math.max(0, h.shake - dt * 2.5);
     const rm = h.rim.material; rm.emissive.copy(rm.userData.baseEmissive).lerp(inkOn() ? new THREE.Color(2.4, 1.25, 0.16) : new THREE.Color(3.4, 1.4, 0.5), h.flash);
     h.bend = Math.max(0, (h.bend || 0) - dt * 2.2); const give = h.bend * h.bend * (inkOn() ? 0.55 : 0.34) * Math.cos((1 - h.bend) * 14);
-    h.rim.position.y = h.rimBaseY - give + Math.sin(G3.time * 42) * h.shake * 0.07; if (inkOn()) h.net.position.y = h.rimBaseY - give;
+    h.rim.position.y = h.rimBaseY - give + Math.sin(G3.time * 42) * h.shake * 0.07; if (inkOn()) { h.net.position.y = h.rimBaseY - give; const tip = (side ? 1 : -1) * give * 0.4; h.rim.rotation.y = tip; h.net.rotation.z = tip; } // the front of the ring dips
     h.g.position.z = Math.sin(G3.time * 31) * h.shake * 0.05;
     const sc = m && m.rules && m.rules.shotClock ? (m.clock.shotOff ? '--' : String(Math.ceil(Math.max(0, m.clock.shot - 0.001)))) : '';
     drawShotClock3(h.dg, sc);
@@ -679,7 +685,7 @@ export function draw3d(scene, fx) {
   r.shadowMap.needsUpdate = true;
   if (G3.post) {
     const co = G3.camOverride, cinema = !!(co && !co.attract && co.focus);
-    if (inkOn()) { G3.renderer.toneMappingExposure = LOOK.preset.exposure * (cinema ? 1.16 : 1); LOOK.u.uInkCrowd.value = LOOK.preset.crowdDusk * (cinema ? 0.72 : 1); } // a replay is lit a little brighter
+    if (inkOn()) { G3.renderer.toneMappingExposure = LOOK.preset.exposure * (cinema ? 1.24 : 1); LOOK.u.uInkCrowd.value = LOOK.preset.crowdDusk * (cinema ? 0.72 : 1); warmDusk(cinema ? 0.55 : 0); } // a replay is lit a little brighter and warmer
     if (cinema) G3.post.setCinema(true, (G3._focus || (G3._focus = new THREE.Vector3())).set(co.focus[0] - HL, 4.5, co.focus[1] - HW)); else G3.post.setCinema(false);
     G3.post.render(dt);
   } else r.render(G3.scene, G3.camera);
@@ -715,9 +721,9 @@ function inkFrame(scene, dt) {
   G3.hemi.intensity = G3.baseHemi * (1 - 0.86 * LOOK.steam); G3.sun.intensity = G3.baseSun * (1 - 0.8 * LOOK.steam);
   if (scene.reduced) { G3.impact.clear(); } else G3.impact.update(dt);
   tickLook(scene.reduced ? 0 : G3.time, G3.camera, buf.x, buf.y, G3.tier);
-  // the vents' steam is lit by the room: soft lilac under the house lights, a dim glow of the team's colour in Full Steam
+  // the vents' steam is lit by the room: warm chalk under the house lights (the grade cools it; lilac read as purple ribbon), a dim glow of the team's colour in Full Steam
   const sc = LOOK.u.uInkSteamC.value, k = LOOK.steam, vc = G3.vents.points.material.uniforms.uColor.value;
-  vc.setRGB(0.5 + (sc.r * 0.16 + 0.03 - 0.5) * k, 0.46 + (sc.g * 0.16 + 0.03 - 0.46) * k, 0.58 + (sc.b * 0.16 + 0.05 - 0.58) * k);
+  vc.setRGB(0.6 + (sc.r * 0.16 + 0.03 - 0.6) * k, 0.55 + (sc.g * 0.16 + 0.03 - 0.55) * k, 0.48 + (sc.b * 0.16 + 0.05 - 0.48) * k);
   const post = G3.post && G3.post.ink;
   if (!post) return;
   const h = G3.hitFx, o = { steam: LOOK.steam, steamC: LOOK.u.uInkSteamC.value };

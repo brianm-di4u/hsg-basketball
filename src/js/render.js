@@ -56,7 +56,7 @@ export function netHit(side) { R.fx.net[side] = 1; }
 export function rimHit(side) { R.fx.rim[side] = 1; }
 export function confetti(colors, n = 140) {
   if (R.reduced) return;
-  for (let k = 0; k < n; k++) R.fx.parts.push({ kind: 'conf', x: R.v.camX + (rnd(R.cosmo) - 0.5) * (R.v.W / R.v.s), y: 18 + rnd(R.cosmo) * 10, z: rnd(R.cosmo) * 50, vx: (rnd(R.cosmo) - 0.5) * 4, vy: -rnd(R.cosmo) * 3, vz: 0, t: 0, life: 6, c: colors[k % colors.length], r: rnd(R.cosmo) });
+  for (let k = 0; k < n; k++) R.fx.parts.push({ kind: 'conf', x: R.v.camX + (rnd(R.cosmo) - 0.5) * (R.v.W / R.v.s), y: inkOn() && n > 100 ? 3 + rnd(R.cosmo) * 27 : 18 + rnd(R.cosmo) * 10, z: rnd(R.cosmo) * 50, vx: (rnd(R.cosmo) - 0.5) * 4, vy: -rnd(R.cosmo) * 3, vz: 0, t: 0, life: 6, c: colors[k % colors.length], r: rnd(R.cosmo) });
 }
 export function fxIdle() { return R.fx.pops.length === 0 && R.fx.parts.length === 0; }
 
@@ -69,7 +69,8 @@ function stepFx(dt) {
   f.pops = f.pops.filter((p) => (p.t += dt) < 1.3);
   f.parts = f.parts.filter((p) => {
     p.t += dt;
-    if (p.kind === 'conf') { p.vy -= 6 * dt; p.vx += Math.sin(p.t * 4 + p.r * 9) * dt * 3; p.y += p.vy * dt; p.x += p.vx * dt; return p.t < p.life && p.y > 0; }
+    if (p.kind === 'conf') { p.vy = inkOn() ? Math.max(p.vy - 6 * dt, -4.5 - 2 * p.r) : p.vy - 6 * dt; // (ink: paper flutters down, it does not drop)
+      p.vx += Math.sin(p.t * 4 + p.r * 9) * dt * 3; p.y += p.vy * dt; p.x += p.vx * dt; return p.t < p.life && p.y > 0; }
     if (p.kind === 'steam') { p.y += (2 + p.r * 2) * dt; p.x += Math.sin(p.t * 3 + p.r * 6) * dt; return p.t < p.life; }
     p.vy -= 32 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     if (p.y < 0) { p.y = 0; p.vy *= -0.4; p.vx *= 0.7; }
@@ -173,7 +174,7 @@ function drawHud(c, v, P, scene) {
   if (is3d() && !v.portrait) ballHalo(c, P, scene.ball); // landscape only: there the crowd is what sits behind the ball's arc
   R.youBox = null;
   const close = inkOn() && is3d() && G3.camOverride && !G3.camOverride.attract; // (a close-up marks you only if you are in it)
-  for (const it of scene.players || []) if (it.user && !(close && P(it.pl.x, it.pl.z, it.r.height / 12).Y < 30)) chevron(c, v, P, it);
+  for (const it of scene.players || []) if (it.user && !(close && (inkOn() || P(it.pl.x, it.pl.z, it.r.height / 12).Y < 30))) chevron(c, v, P, it);
   if (scene.passTo) passMark(c, v, P, scene.passTo);
   for (const p of R.fx.parts) {
     const q = P(p.x, p.z, p.y), X = q.X, Y = q.Y, s = q.s;
@@ -193,7 +194,7 @@ function drawHud(c, v, P, scene) {
     c.font = `400 ${Math.round(size * 1.25)}px "Bebas Neue", "Arial Black", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.globalAlpha = Math.min(1, 2.2 - p.t * 1.7);
     const w = c.measureText(p.text).width, half = w / 2 + size * 0.4 + 4;
-    const X = clamp(q.X, Math.max(70, half), Math.max(70, v.W - Math.max(70, half + (inkOn() && Y < 130 ? 66 : 0)))); // the plate stays on the screen at the larger sizes too
+    const X = clamp(q.X, Math.max(70, half), Math.max(70, v.W - Math.max(70, half + (!inkOn() ? 0 : v.portrait && is3d() ? (Y < 76 ? 122 : 0) : Y < 130 ? 66 : 0)))); // the plate stays on the screen at the larger sizes too
     // a solid plate behind every callout so it reads on any floor
     if (inkOn()) { // cut on the slant, with the callout's colour as its hard shadow; it lands a size up
       const kick = R.reduced ? 1 : 1 + 0.35 * Math.max(0, 1 - p.t / 0.1), W = w + size * 0.9, H = size * 1.24;
@@ -212,7 +213,7 @@ function drawHud(c, v, P, scene) {
   if (scene.meter) drawMeter(c, v, P, scene.meter, scene); else R.gradeAt = null;
   if (scene.ftMeter) drawFTMeter(c, v, P, scene.ftMeter);
   if (scene.offscreen && !(is3d() && G3.camOverride)) offscreenArrow(c, v, P, scene.offscreen);
-  if (scene.letterbox && !(inkOn() && v.portrait)) { const h = Math.round(v.H * 0.07); c.fillStyle = '#000'; c.fillRect(0, 0, v.W, h); c.fillRect(0, v.H - h, v.W, h); }
+  if (scene.letterbox && !inkOn()) { const h = Math.round(v.H * 0.07); c.fillStyle = '#000'; c.fillRect(0, 0, v.W, h); c.fillRect(0, v.H - h, v.W, h); }
   if (scene.banner) banner(c, v, scene.banner);
   R.slamBox = null;
   // a cinematic close camera (replays, close-ups) carries the moment itself: no card over the ball
@@ -243,7 +244,7 @@ function slamCallout(c, v, P, scene) {
   if (!ref.slot) {
     const pad = v.portrait ? 40 : 24, keep = [];
     if (s.side != null) { const r = P(COURT.rimX[s.side], COURT.rimZ, COURT.rimY); keep.push({ x: r.X - 4 * r.s, y: r.Y - 9 * r.s, w: 8 * r.s, h: 15 * r.s, wt: 4 }); } // the rim, the board and the +3 above it
-    if (inkOn()) keep.push({ x: v.W - 78, y: 0, w: 78, h: v.portrait ? 128 : 124, wt: 5 }); // the pause and sound buttons
+    if (inkOn()) keep.push(v.portrait && is3d() ? { x: v.W - 134, y: 0, w: 134, h: 72, wt: 5 } : { x: v.W - 78, y: 0, w: 78, h: 124, wt: 5 }); // the pause and sound buttons
     if (scene.ball) { const b = P(scene.ball.x, scene.ball.z, Math.max(0.4, scene.ball.y)); keep.push({ x: b.X - 2 * b.s - pad, y: b.Y - 2 * b.s - pad, w: 4 * b.s + 2 * pad, h: 4 * b.s + 2 * pad, wt: 4 }); }
     // every player where they are and where they'll be in 0.7 s (play restarts under the card after a make)
     for (const it of scene.players || []) for (const ahead of [0, 0.35, 0.7]) {
@@ -328,7 +329,7 @@ function ring(c, v, it) {
 }
 function chevron(c, v, P, it) {
   const q = P(it.pl.x, it.pl.z, (it.pl.y || 0) + it.r.height / 12 + 0.7);
-  const s = clamp(q.s, 14, 24), X = q.X, top = is3d() && v.W >= 760 ? Math.max(q.Y, 96 + s) : q.Y; // clear of the floating score bug
+  const s = clamp(q.s, 14, 24), X = inkOn() ? clamp(q.X, 20, v.W - 20) : q.X, top = is3d() && v.W >= 760 ? Math.max(q.Y, 96 + s) : q.Y; // clear of the floating score bug
   c.fillStyle = '#FFD84D'; c.strokeStyle = '#14121F'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(X - s * 0.5, top - s * 0.55); c.lineTo(X + s * 0.5, top - s * 0.55); c.lineTo(X, top); c.closePath(); c.fill(); c.stroke();
   const fs = T(clamp(s * 0.6, 11, 18));

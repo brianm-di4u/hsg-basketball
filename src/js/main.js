@@ -739,7 +739,7 @@ function holdCard(on) {
   if (on && m) {
     const side = (T, k) => `<div class="hold-t hold-${k}" style="--tc:${T.colors.primary};--tc2:${T.colors.secondary}"><img src="${crestSrc(T)}" width="96" height="96" alt=""><b>${UI.esc(T.short)}</b></div>`;
     const gym = m.venueInfo && m.venueInfo.kind === 'arena' ? FINALS.name : m.teams[0].gym || '';
-    el.innerHTML = `${side(m.teams[1], 'a')}${side(m.teams[0], 'h')}<i>VS</i><p>${gym ? UI.esc(gym) + '. ' : ''}The teams are taking the floor.</p>`;
+    el.innerHTML = `${side(m.teams[0], 'h')}${side(m.teams[1], 'a')}<i>VS</i><p>${gym ? UI.esc(gym) + '. ' : ''}The teams are taking the floor.</p>`;
   }
   el.hidden = !on;
 }
@@ -1158,8 +1158,8 @@ function drawFrame(dt) {
   if (sc === 'champion' && !R.reduced) {
     // the title moment: a slow sweep of the finals arena with the crowd on its feet
     const tt = performance.now() / 1000, ang = Math.sin(tt * 0.08) * 0.7, port = R.v && R.v.portrait;
-    G3.camOverride = { attract: true, p: [47 + Math.sin(ang) * (port ? 48 : 60), port ? 26 : 22, 25 + Math.cos(ang) * (port ? 48 : 60)], t: [47, port ? 3 : 5, 4], fov: port ? 62 : 40 };
-    if (inkOn() && (state.confT = (state.confT || 0) + dt) > 0.4) { state.confT = 0; confetti(['#D4A017', '#F4F1EA', t.colors.primary, t.colors.secondary], 26); } // it keeps falling as long as the screen is up
+    G3.camOverride = { attract: true, p: [47 + Math.sin(ang) * (port ? 48 : 60), port ? 26 : 22, 25 + Math.cos(ang) * (port ? 48 : 60)], t: [47, port ? (inkOn() ? -4 : 3) : 5, 4], fov: port ? 62 : 40 };
+    if (inkOn() && (state.confT = (state.confT || 0) + dt) > 0.4) { state.confT = 0; confetti(['#D4A017', '#F4F1EA', t.colors.primary, t.colors.secondary], 34); } // it keeps falling as long as the screen is up
   } else if (G3.camOverride && G3.camOverride.attract) { G3.camOverride = null; R.snap = true; }
   const heroes = menuHeroes(sc, key);
   draw({ venue, dt, camX: 47, camZ: 25, players: heroes, cheer: sc === 'champion' ? 1 : 0 });

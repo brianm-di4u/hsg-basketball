@@ -196,15 +196,15 @@ export const tests = [
       await ready3d(t);
       await live(t);
       const r = await G(t, () => {
-        const G3 = window.__G3, on = [...G3.players.values()].filter((p) => p.ghostEdge && p.ghostEdge.visible), you = window.__game.getState().match.players.findIndex((p) => p.user);
+        const G3 = window.__G3, on = [...G3.players.values()].filter((p) => p.ghostEdge && p.ghostEdge.visible), you = window.__game.getState().match.user.ctrl;
         const p = on[0], gl = G3.renderer.getContext();
-        return { n: on.length, you, isYou: on[0] === G3.players.get(you), fill: p.ghost.material.blendSrc !== THREE.ZeroFactor || p.ghost.material.blendDst !== THREE.OneFactor, order: [p.ghost.renderOrder, p.ghostEdge.renderOrder, G3.ball.renderOrder, p.mesh.renderOrder],
+        return { keeps: p.ghostEdge.material.blendSrcAlpha === THREE.ZeroFactor && p.ghostEdge.material.blendDstAlpha === THREE.OneFactor, n: on.length, you, isYou: on[0] === G3.players.get(you), fill: p.ghost.material.blendSrc !== THREE.ZeroFactor || p.ghost.material.blendDst !== THREE.OneFactor, order: [p.ghost.renderOrder, p.ghostEdge.renderOrder, G3.ball.renderOrder, p.mesh.renderOrder],
           func: p.ghostEdge.material.stencilFunc === THREE.NotEqualStencilFunc && p.ghostEdge.material.depthFunc === THREE.GreaterDepth, mark: G3.post ? p.ghost.material.blendDstAlpha === THREE.ZeroFactor && p.ghostEdge.material.blendSrc === THREE.DstAlphaFactor : gl.getContextAttributes().stencil, slow: !!(G3.post && G3.post.composer.inputBuffer.stencilBuffer) };
       });
       t.log?.(JSON.stringify(r));
-      t.equal(r.n, 1, 'one player is outlined'); t.expect(r.you < 0 || r.isYou, 'and it is yours');
+      t.equal(r.n, 1, 'one player is outlined'); t.expect(r.isYou, `and it is yours (player ${r.you})`);
       t.equal(r.fill, false, 'the body itself draws no colour over the players in front');
-      t.expect(r.func, 'only the edge is drawn, only where somebody is nearer'); t.expect(r.mark, 'the body leaves the mark the edge needs'); t.expect(!r.slow, 'and no stencil in the smoothed frame, which cost nine tenths of the frame rate');
+      t.expect(r.func, 'only the edge is drawn, only where somebody is nearer'); t.expect(r.mark, 'the body leaves the mark the edge needs'); t.expect(r.keeps, 'and the edge leaves it there: where a layer wiped it, the next one filled the body with gold'); t.expect(!r.slow, 'and no stencil in the smoothed frame, which cost nine tenths of the frame rate');
       t.expect(r.order[0] < r.order[1] && r.order[1] < r.order[2] && r.order[2] < r.order[3], `outline, then ball, then your body (${r.order})`);
     },
   },
@@ -263,6 +263,27 @@ export const tests = [
       t.expect(r.n > 20, `enough lined-up pairs to judge (${r.n})`);
       t.expect(r.drawn > r.sim + 0.6, `they are drawn further apart across the screen (${r.sim} ft in the game, ${r.drawn} ft drawn)`);
       t.expect(r.far < 1.7, `and stay close to their real places (${r.far} ft at most)`);
+    },
+  },
+  {
+    name: 'INK-13: on an upright phone the player you control and the ball stay inside the sides of the picture',
+    viewports: ['mobile'], initScript: FORCE_3D,
+    async run(t) {
+      await ready3d(t);
+      await live(t);
+      const r = await G(t, () => {
+        const g = window.__game, G3 = window.__G3, V = new THREE.Vector3(), out = [];
+        const at = (x, y, z) => { V.set(x - 47, y, z - 25).project(G3.camera); return +(0.5 + V.x / 2).toFixed(3); };
+        for (const [bz, z] of [[25, 5], [25, 45], [16, 34], [34, 16]]) { // the ball with the other side, you out on the wing
+          const T = Math.floor(g.getState().match.user.ctrl / 5), O = 1 - T;
+          g.act('give', O, 0); for (let k = 0; k < 60; k++) { const c = g.getState().match.user.ctrl; g.act('place', O, 0, 40, bz); g.act('place', T, c - T * 5, 44, z); g.step(1); } // (the game may hand you a nearer man: whoever is yours stands on the wing)
+          const s = g.getState().match, p = s.players[s.user.ctrl];
+          out.push({ keep: +(G3.keepZ || 0).toFixed(1), z: +p.z.toFixed(1), you: at(p.x, 3, p.z), ball: at(s.ball.x, 3, s.ball.z) });
+        }
+        return out;
+      });
+      t.log?.(JSON.stringify(r));
+      for (const q of r) { t.expect(q.you > 0.03 && q.you < 0.97, `your player is in the picture (${q.you} across)`); t.expect(q.ball > 0.03 && q.ball < 0.97, `and so is the ball (${q.ball} across)`); }
     },
   },
 ];

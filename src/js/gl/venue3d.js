@@ -485,7 +485,17 @@ function scorerTable(len, home, away, arena) {
   const body = new THREE.Mesh(new THREE.BoxGeometry(len, 2.5, 2.2), [dark, dark, top, dark, front, dark]);
   body.position.set(0, 1.25, -(HW + 4.8)); body.castShadow = true;
   g.add(body);
-  if (inkOn()) g.add(inkLines(g));
+  if (inkOn()) { // what the crew needs: the scorebook, the clock console, a horn and their water
+    const mat = (c) => new THREE.MeshStandardMaterial({ color: C(c), roughness: 0.6 }), paper = mat('#F6EFDF'), box = mat('#4A4560'), red = mat('#C8452E'), blue = mat('#5FA8D8'), zT = -(HW + 4.8);
+    const put = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, 2.5 + y, zT + z); o.rotation.y = ry; g.add(o); };
+    for (const s of [-1, 1]) {
+      put(new THREE.BoxGeometry(1.5, 0.08, 1.05), paper, s * len * 0.12, 0.05, 0.25, s * 0.08);
+      put(new THREE.BoxGeometry(1.3, 0.5, 0.8), box, s * len * 0.24, 0.25, 0, s * -0.1);
+      put(new THREE.BoxGeometry(0.62, 0.2, 0.36), box, s * len * 0.31, 0.1, 0.2, s * 0.3); put(new THREE.CylinderGeometry(0.1, 0.22, 0.4, 10).rotateX(Math.PI / 2), red, s * len * 0.31, 0.3, 0.3, s * 0.3); // the horn
+      for (const [dx, m] of [[0, blue], [0.5, red], [1.05, blue]]) { put(new THREE.CylinderGeometry(0.15, 0.17, 0.62, 8), m, s * (len * 0.37 + dx), 0.31, 0.1 - dx * 0.2); put(new THREE.CylinderGeometry(0.08, 0.08, 0.14, 8), paper, s * (len * 0.37 + dx), 0.69, 0.1 - dx * 0.2); }
+    }
+    g.add(inkLines(g));
+  }
   return g;
 }
 const chairGeo = (() => {

@@ -157,6 +157,7 @@ body.ink .iconbtn { border-radius: 0; background: #181322; border-color: #F6EFDF
 body.ink #coach-tip, body.ink #coach-skip, body.ink #pa, body.ink #toast { border-radius: 0; background: #181322; border: 2px solid #F6EFDF; box-shadow: 4px 4px 0 #B8442E; }
 body.ink .coach-dot { border-radius: 0; width: 13px; height: 13px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #F2B632; }
 
+@media (orientation: portrait) { body.ink.gl #b-mute { top: 10px; right: calc(66px + var(--sa-r)); } html.android body.ink.gl #b-mute { right: calc(max(calc(10px + var(--sa-r)), var(--edge-guard)) + 56px); } } @media (orientation: portrait) and (max-width: 600px) { body.ink.gl #coach { max-width: calc(100% - 132px); } html.android body.ink.gl #coach { max-width: calc(100% - 2 * var(--edge-guard) - 110px); } } /* side by side, over the back wall: stacked, Sound covered the player you would pass to */
 body.ink.replay #pa { visibility: hidden; } /* the note waits: on a phone it stood in front of the hoop */
 /* The announcer's note keeps off the play: a lower third in the corner on a wide screen, one slim strip under the
    scoreboard on a phone, and it fades while the ball or the basket under attack is behind it (main.js paAside). */
@@ -185,6 +186,8 @@ body.ink.wait3d[data-scene="title"] #cv { opacity: 0; }
 body.ink.heroes #screen { padding-top: calc(132px + var(--sa-t)); background: linear-gradient(transparent 0 90px, var(--scrim) 200px); }
 body.ink.heroes .panel { margin-top: 0; }
 body.ink[data-scene="champion"] #sb { display: none; }
+body.ink[data-scene="champion"] #screen { background: rgba(8, 10, 20, .08); } /* the winners stand in full light */
+@media (min-width: 900px) { body.ink.gl[data-scene="pause"] #sb { visibility: hidden; } } /* the card carries the score; the two overlapped */
 body.ink.heroes .champ-panel > h2 { font-size: 2.9rem; }
 body.ink.heroes[data-scene="champion"] #screen { padding-top: calc(42vh + var(--sa-t)); background: none; }
 body.ink.heroes .champ-panel .pennant, body.ink.heroes .champ-panel > .crest { display: none; }
@@ -203,8 +206,8 @@ body.ink .sb-crowd-l { font: 700 .82rem/1 var(--font-text); letter-spacing: .08e
 #hold { position: absolute; inset: 0; z-index: 3; overflow: hidden; background: #0F0B16; }
 #hold[hidden] { display: none; }
 .hold-t { position: absolute; top: 0; bottom: 0; width: 62%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(circle, rgba(15, 11, 22, .28) 32%, transparent 34%) 0 0 / 14px 14px, var(--tc); }
-.hold-a { left: 0; padding-right: 16%; clip-path: polygon(0 0, 100% 0, 74% 100%, 0 100%); }
-.hold-h { right: 0; padding-left: 16%; clip-path: polygon(26% 0, 100% 0, 100% 100%, 0 100%); }
+.hold-h { left: 0; padding-right: 16%; clip-path: polygon(0 0, 100% 0, 74% 100%, 0 100%); }
+.hold-a { right: 0; padding-left: 16%; clip-path: polygon(26% 0, 100% 0, 100% 100%, 0 100%); }
 .hold-t img { width: clamp(72px, 12vw, 150px); height: auto; filter: drop-shadow(5px 5px 0 #0F0B16); }
 .hold-t b { padding: 6px 18px 2px; background: #0F0B16; color: #F6EFDF; font: 400 clamp(1.7rem, 4vw, 3.4rem)/1.05 var(--font-display); letter-spacing: .03em; text-align: center; transform: skewX(-9deg); }
 #hold i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) skewX(-9deg); padding: 8px 18px 2px; background: #F6EFDF; color: #0F0B16; font: 400 clamp(2rem, 5vw, 4rem)/1 var(--font-display); box-shadow: 5px 5px 0 #B8442E; }

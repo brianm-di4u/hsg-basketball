@@ -60,6 +60,12 @@ export function usePreset(p) {
   u.uInkCrowd.value = p.crowdDusk;
   u.uInkDusk.value.set(p.dusk); u.uInkDusk.value.multiplyScalar(1 / (0.2126 * u.uInkDusk.value.r + 0.7152 * u.uInkDusk.value.g + 0.0722 * u.uInkDusk.value.b)); // a tint of brightness 1
 }
+// the tint of the unlit stands, eased toward a plain warm grey (k 0 to 1): a green gym's replays read as olive
+export function warmDusk(k) {
+  const d = LOOK.u.uInkDusk.value, b = LOOK.duskBase || (LOOK.duskBase = new THREE.Color());
+  if (LOOK.duskOf !== LOOK.preset) { LOOK.duskOf = LOOK.preset; b.copy(d); }
+  d.setRGB(b.r + (1.12 - b.r) * k, b.g + (0.98 - b.g) * k, b.b + (0.86 - b.b) * k);
+}
 // once a frame: the clock, the drawing-buffer size (dots and lines keep their size on screen) and the steam level
 export function tickLook(time, camera, bufW, bufH, tier) {
   const u = LOOK.u;

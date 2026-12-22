@@ -256,7 +256,7 @@ function kitMaterial() {
         kitCut = false; diffuseColor.rgb = kitColor(vRest); if (kitCut) discard;
         float inkSkin = 1.0 - smoothstep(0.004, 0.02, distance(diffuseColor.rgb, uSkin));
         float inkFace = smoothstep(${hq ? 'uHead.y - 0.13, uHead.y - 0.1' : '1.58, 1.62'}, vRest.y);
-        inkLift = inkFace * inkSkin * ${hq ? '(0.2 + 0.4 * smoothstep(0.006, 0.012, abs(vRest.x)) * (1.0 - smoothstep(0.028, 0.04, abs(vRest.x))) * smoothstep(uMouth.y - 0.02, uMouth.y - 0.005, vRest.y) * (1.0 - smoothstep(uEye.y - 0.022, uEye.y - 0.008, vRest.y)) * step(uEye.z - 0.03, vRest.z))' : '0.2'}${hq ? ' + 0.34 * (1.0 - smoothstep(0.05, 0.12, abs(vRest.x))) * smoothstep(0.66, 0.74, vRest.y) * (1.0 - smoothstep(0.96, 1.04, vRest.y)) * smoothstep(-0.02, 0.03, vRest.z)' : ''};`); // (cheeks and eye sockets stay in the light: small patches of shade there read as bruises)
+        inkLift = inkFace * inkSkin * ${hq ? '(0.26 + 0.4 * smoothstep(0.006, 0.012, abs(vRest.x)) * (1.0 - smoothstep(0.046, 0.062, abs(vRest.x))) * smoothstep(uMouth.y - 0.02, uMouth.y - 0.005, vRest.y) * (1.0 - smoothstep(uEye.y - 0.022, uEye.y - 0.008, vRest.y)) * step(uEye.z - 0.03, vRest.z))' : '0.2'}${hq ? ' + 0.34 * (1.0 - smoothstep(0.05, 0.12, abs(vRest.x))) * smoothstep(0.66, 0.74, vRest.y) * (1.0 - smoothstep(0.96, 1.04, vRest.y)) * smoothstep(-0.02, 0.03, vRest.z)' : ''};`); // (cheeks and eye sockets stay in the light: small patches of shade there read as bruises)
       inkShader(sh, { pars: '#define INK_FACE\nuniform vec3 uRim; uniform float uRimK;\n' + (hq ? KIT3_FRAG : KIT_FRAG), gloss: '(1.0 - kitRough)', skin: 'inkSkin', dots: '(1.0 - inkFace)', rim: 'uRim', rimK: 'uRimK' });
     };
     mat.customProgramCacheKey = () => (hq ? 'kit3ink' : 'kit2ink');
@@ -477,7 +477,7 @@ function ghostLine(vert, uniforms, key) {
   const m = inkHullMaterial({ color: '#FFC52E', vert, uniforms, px: [2.4, 5.5], width: 0.07, key });
   m.depthFunc = THREE.GreaterDepth; m.depthWrite = false;
   m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.NotEqualStencilFunc;
-  m.blending = THREE.CustomBlending; m.blendSrc = THREE.DstAlphaFactor; m.blendDst = THREE.OneMinusDstAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.ZeroFactor;
+  m.blending = THREE.CustomBlending; m.blendSrc = THREE.DstAlphaFactor; m.blendDst = THREE.OneMinusDstAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; // (the mark stays: a hull folds over itself, and a layer that wiped it let the next one fill the body with gold)
   return m;
 }
 // Drawn in order: everyone else, then your outline wherever they stand nearer than you, then the ball, then your own body.
@@ -679,15 +679,16 @@ function poseFor(pm, ctx) {
       add('spine', 0.42 * crouch); add('chest', 0.12);
       add('neck', -0.35 * crouch); add('head', -0.15);
       // active hands: the one on the ball's side goes up to contest, the other stays low in the passing lane
-      const own = (st.hash || 0) * 0.7, w = Math.sin(st.t * 3.1 + own) * (inkOn() ? 0.2 : 0.12), jab = inkOn() ? Math.sin(st.t * 5.3 + own * 2.1) * 0.16 : 0, goal = ctx.lookYaw > 0.12 ? 1 : ctx.lookYaw < -0.12 ? -1 : Math.sin(own) > 0 ? 0.6 : -0.6;
+      const own = (st.hash || 0) * 0.7, w = Math.sin(st.t * 3.1 + own) * (inkOn() ? 0.26 : 0.12), jab = inkOn() ? Math.sin(st.t * 5.3 + own * 2.1) * 0.24 : 0, goal = ctx.lookYaw > 0.12 ? 1 : ctx.lookYaw < -0.12 ? -1 : Math.sin(own) > 0 ? 0.6 : -0.6;
       st.hi = (st.hi ?? goal) + (goal - (st.hi ?? goal)) * Math.min(1, ctx.dt * 5);
       const hL = 0.5 + 0.5 * st.hi, hR = 1 - hL;
       if (inkOn()) { // elbows bent, and every second or so the ball-side hand pokes at the ball and comes back
-        const way = Math.floor(st.t * 0.55 + own) % 3, k = Math.min(1, ctx.dt * 6); // one hand up, both low and wide, or both up
+        const way = Math.floor(st.t * 0.95 + own) % 3, k = Math.min(1, ctx.dt * 6); // one hand up, both low and wide, or both up
         st.aL = (st.aL ?? hL) + ((way === 1 ? 0 : way === 2 ? 0.75 : hL) - (st.aL ?? hL)) * k; st.aR = (st.aR ?? hR) + ((way === 1 ? 0.1 : way === 2 ? 0.6 : hR) - (st.aR ?? hR)) * k;
-        const aL = st.aL, aR = st.aR, poke = Math.max(0, Math.sin(st.t * 4.6 + own)) ** 2, pL = poke * hL, pR = poke * hR;
-        add('upperarm_L', lerp(-0.25, -0.75, aL) - jab - 0.5 * pL, 0, lerp(0.8, 0.65, aL) + w); add('upperarm_R', lerp(-0.25, -0.75, aR) + jab - 0.5 * pR, 0, -lerp(0.8, 0.65, aR) - w);
-        add('forearm_L', lerp(-0.7, -1.75, aL) + jab * 1.4 + 1.1 * pL, 0, 0.3); add('forearm_R', lerp(-0.7, -1.75, aR) - jab * 1.4 + 1.1 * pR, 0, -0.3);
+        const aL = st.aL, aR = st.aR, poke = Math.max(0, Math.sin(st.t * 6.2 + own)) ** 3, bent = (x) => Math.min(-0.5, x), // (the elbow never locks: a straight arm held out read as frozen)
+          pL = poke * hL, pR = poke * hR;
+        add('upperarm_L', lerp(-0.25, -0.75, aL) - jab - 0.5 * pL, 0, lerp(0.62, 0.5, aL) + w); add('upperarm_R', lerp(-0.25, -0.75, aR) + jab - 0.5 * pR, 0, -lerp(0.62, 0.5, aR) - w);
+        add('forearm_L', bent(lerp(-1.0, -1.75, aL) + jab * 1.4 + 0.9 * pL), 0, 0.3); add('forearm_R', bent(lerp(-1.0, -1.75, aR) - jab * 1.4 + 0.9 * pR), 0, -0.3);
       } else {
         add('upperarm_L', lerp(-0.25, -1.15, hL) - jab, 0, lerp(0.75, 0.95, hL) + w); add('upperarm_R', lerp(-0.25, -1.15, hR) + jab, 0, -lerp(0.75, 0.95, hR) - w);
         add('forearm_L', lerp(-0.55, -1.15, hL) + jab * 1.4, 0, 0.3); add('forearm_R', lerp(-0.55, -1.15, hR) - jab * 1.4, 0, -0.3);

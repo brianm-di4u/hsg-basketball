@@ -42,7 +42,7 @@ vec3 inkShade(vec3 a, vec3 n, vec3 v, float gloss, float skin, float dots, vec3 
   float turn = (nl - 0.03) / 0.09; c += skin * exp(-turn * turn) * (a * vec3(0.55, 0.12, 0.04) + vec3(0.02, 0.003, 0.0));
   // one hard-edged highlight; a glossy surface gets a small bright one, cloth a broad faint one
   float sp = pow(max(dot(n, normalize(l + v)), 0.0), mix(10.0, 150.0, gloss)), sw = max(fwidth(sp), 0.02);
-  c += uInkKeyC * smoothstep(0.55 - sw, 0.55 + sw, sp) * gloss * gloss * (0.1 + 0.9 * a) * 0.9;
+  c += uInkKeyC * smoothstep(0.55 - sw, 0.55 + sw, sp) * mix(gloss * gloss * (0.1 + 0.9 * a) * 0.9, vec3(1.5), smoothstep(0.5, 0.58, gloss));
   // Full Steam: the house lights go down and only the rims stay up
   c *= mix(vec3(1.0), vec3(0.16, 0.15, 0.22) + uInkSteamC * 0.06, uInkSteam);
   if (rimK > 0.0) {

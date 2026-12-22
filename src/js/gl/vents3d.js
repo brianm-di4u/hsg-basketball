@@ -16,17 +16,18 @@ const BOOST_ALPHA = 1, BOOST_SIZE = 0.4; // Hot Streak (S4-07): at a full steam 
 
 export function makeVents(HL, HW) {
   const nMax = VENT_SPOTS.length * Math.max(...Object.values(VENT_PUFFS));
-  const pos = new Float32Array(nMax * 3), size = new Float32Array(nMax), alpha = new Float32Array(nMax);
+  const pos = new Float32Array(nMax * 3), size = new Float32Array(nMax), alpha = new Float32Array(nMax), turn = Float32Array.from({ length: nMax }, (_, i) => (i * 2.4) % 6.28);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aTurn', new THREE.BufferAttribute(turn, 1)); // each wisp curls its own way
   const mat = new THREE.ShaderMaterial({
     uniforms: { uScale: { value: 600 }, uColor: { value: new THREE.Color(0xf1ece0) } },
-    vertexShader: 'attribute float aSize; attribute float aAlpha; varying float vA; uniform float uScale; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = aAlpha; gl_PointSize = max(1.0, aSize * uScale / -mv.z); gl_Position = projectionMatrix * mv; }',
-    // (ink: a drawn puff with a clean edge and a lit side; the soft one read as a purple smudge over the crowd)
+    vertexShader: 'attribute float aSize, aAlpha, aTurn; varying float vA, vT; uniform float uScale; void main() { vT = aTurn; vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = aAlpha; gl_PointSize = max(1.0, aSize * uScale / -mv.z); gl_Position = projectionMatrix * mv; }',
+    // (ink: a drawn wisp, one curling chalk stroke with tapered ends and an ink edge; round puffs read as a bunch of bubbles)
     fragmentShader: inkOn()
-      ? 'uniform vec3 uColor; varying float vA; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p), lit = smoothstep(0.62, 0.7, length(p - vec2(-0.26, -0.3))); gl_FragColor = vec4(uColor * mix(1.25, 0.86, lit), smoothstep(1.0, 0.93, d) * vA); }'
+      ? 'uniform vec3 uColor; varying float vA, vT; void main() { vec2 p = vec2(gl_PointCoord.x * 2.0 - 1.0, 1.0 - gl_PointCoord.y); float w = 0.17 * sin(3.1416 * p.y) * (1.25 - 0.6 * p.y), d = abs(p.x - 0.4 * sin(p.y * 5.4 + vT) * (0.3 + 0.7 * p.y)) - w, k = smoothstep(0.03, -0.03, d); gl_FragColor = vec4(mix(vec3(0.02, 0.015, 0.035), uColor * 1.25, k), smoothstep(0.1, 0.05, d) * step(0.015, w) * vA); }'
       : 'uniform vec3 uColor; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uColor, smoothstep(1.0, 0.15, d) * vA); }',
     transparent: true, depthWrite: false, depthTest: true,
   });
@@ -38,7 +39,7 @@ export function makeVents(HL, HW) {
     // time in seconds, tier 'high' | 'medium' | 'low', off: reduced motion, boost: 0 to 1, how full the Hot Streak steam gauge is
     update(time, cam, renderer, tier, off, boost = 0) {
       this.boost = off ? 0 : boost;
-      const per = off ? 0 : VENT_PUFFS[tier] || 0, V = VENT_SPOTS.length, n = per * V;
+      const puffs = off ? 0 : VENT_PUFFS[tier] || 0, per = inkOn() ? Math.ceil(puffs / 4) : puffs, V = VENT_SPOTS.length, n = per * V;
       if (!n) { points.visible = false; this.count = 0; return; }
       const fov = cam.fov * Math.PI / 180, h = renderer.getDrawingBufferSize(new THREE.Vector2()).y;
       mat.uniforms.uScale.value = h / (2 * Math.tan(fov / 2));
@@ -49,8 +50,8 @@ export function makeVents(HL, HW) {
         const sway = Math.sin(t * 5 + i * 1.7) * 0.9 * t;
         pos[i * 3] = vx - HL + sway; pos[i * 3 + 1] = 0.4 + t * (inkOn() ? 3.6 + 6.4 * boost : RISE); pos[i * 3 + 2] = vz - HW + Math.cos(t * 4 + i) * 0.6 * t;
         size[i] = (SIZE[0] + (SIZE[1] - SIZE[0]) * t) * (1 + BOOST_SIZE * boost);
-        if (inkOn()) size[i] = (0.5 + 1.3 * Math.sin(Math.PI * Math.min(1, t * 1.02))) * (0.75 + 0.9 * boost) * (0.8 + 0.4 * ((i * 0.37) % 1)); // it swells, then shrinks away
-        alpha[i] = inkOn() ? (0.3 + 0.2 * boost) * breathe * Math.min(1, 8 * t * (1 - t)) : ALPHA * (1 + BOOST_ALPHA * boost) * breathe * Math.pow(Math.sin(Math.PI * t), 1.3);
+        if (inkOn()) size[i] = (2.6 + 2.2 * t) * (1 + 0.6 * boost) * (0.8 + 0.4 * ((i * 0.37) % 1)); // it stretches as it climbs
+        alpha[i] = inkOn() ? (0.42 + 0.3 * boost) * breathe * Math.min(1, 7 * t * (1 - t)) : ALPHA * (1 + BOOST_ALPHA * boost) * breathe * Math.pow(Math.sin(Math.PI * t), 1.3);
       }
       if (drawn !== n) { geo.setDrawRange(0, n); drawn = n; }
       geo.attributes.position.needsUpdate = geo.attributes.aSize.needsUpdate = geo.attributes.aAlpha.needsUpdate = true;

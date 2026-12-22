@@ -86,6 +86,14 @@ export const FORCE_3D = () => { try { localStorage.setItem('hsg-hoops-v1', JSON.
 // every test shares one browser: on a machine without a graphics card, frames a test leaves queued would hold up the next page
 export const drain = (t) => t.page.evaluate(() => { const r = window.__G3 && window.__G3.renderer; if (!r) return; const gl = r.getContext(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); });
 
+// For tests that read where things are drawn, not what the pixels look like: every step still poses, places and frames the scene, but
+// paints nothing (without a graphics card, painting is nearly all of the time). paint(t, true) paints again, for a picture.
+export const paint = (t, on) => t.page.evaluate((on) => {
+  const G3 = window.__G3; if (!G3 || !G3.renderer) return;
+  const place = () => { G3.scene.updateMatrixWorld(); G3.camera.updateMatrixWorld(); }; // what a painted frame leaves for the next one
+  for (const o of [G3.renderer, G3.post]) if (o) { o.paints = o.paints || o.render; o.render = on ? o.paints : place; }
+}, on);
+
 // streamed HQ art settles (or fails, or is off) before a capture: every frame shows the build the player gets
 export async function hqSettled(t) {
   await t.page.waitForFunction(() => { const h = window.__game.getState().gfx.hq; return h && !['off', 'loading'].includes(h.state); }, null, { timeout: 60000 });

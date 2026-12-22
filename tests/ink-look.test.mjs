@@ -1,6 +1,6 @@
 // The ink look (src/js/gl/look.js, ink-material.js, grade.js): the outlines and team rims,
 // the impact panel, and proof that the look never reaches the simulation.
-import { FORCE_3D, ready3d, hqSettled, drain } from './helpers.mjs';
+import { FORCE_3D, ready3d, hqSettled, drain, paint } from './helpers.mjs';
 
 const G = (t, fn, ...a) => t.page.evaluate(fn, a);
 const live = (t, o = {}) => G(t, ([o]) => {
@@ -212,6 +212,7 @@ export const tests = [
     async run(t) {
       await ready3d(t);
       await hqSettled(t);
+      await paint(t, false);
       const r = await G(t, () => {
         const g = window.__game, G3 = window.__G3; g.seed(12);
         g.newGame({ mode: 'exhibition', program: 'boys', user: 'none', home: 'hot-springs', away: 'lakeside', paused: true });
@@ -237,6 +238,7 @@ export const tests = [
     async run(t) {
       await ready3d(t);
       await live(t);
+      await paint(t, false);
       const r = await G(t, () => {
         const g = window.__game, G3 = window.__G3, sim = [], drawn = []; let far = 0, was = null;
         for (let k = 0; k < 600; k++) {
@@ -269,6 +271,7 @@ export const tests = [
     async run(t) {
       await ready3d(t);
       await live(t);
+      await paint(t, false);
       const r = await G(t, () => {
         const g = window.__game, G3 = window.__G3, V = new THREE.Vector3(), out = [];
         const at = (x, y, z) => { V.set(x - 47, y, z - 25).project(G3.camera); return +(0.5 + V.x / 2).toFixed(3); };
